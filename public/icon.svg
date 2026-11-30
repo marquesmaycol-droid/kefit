@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="112" fill="#D96863"/>
+  <circle cx="390" cy="122" r="54" fill="#F59B23" fill-opacity="0.28"/>
+  <circle cx="118" cy="396" r="46" fill="#FFFFFF" fill-opacity="0.14"/>
+  <!-- Kefit cup centered -->
+  <path d="M168 172H344L324.5 376C322.5 395 306.5 410 287.2 410H224.8C205.5 410 189.5 395 187.5 376L168 172Z" fill="#4D2B1D"/>
+  <rect x="154" y="138" width="204" height="40" rx="20" fill="#FBF7F2"/>
+  <rect x="210" y="120" width="92" height="22" rx="11" fill="#EFE7DF"/>
+  <rect x="186" y="232" width="140" height="76" rx="20" fill="#FFFFFF"/>
+  <text x="249" y="282" text-anchor="middle" fill="#2C140C" font-size="44" font-weight="900" font-family="Nunito, system-ui, sans-serif" letter-spacing="-1">kefit</text>
+  <circle cx="305" cy="276" r="6.5" fill="#D96863"/>
+  <circle cx="222" cy="346" r="6.5" fill="#FBF7F2"/>
+  <circle cx="256" cy="352" r="8.5" fill="#FBF7F2"/>
+  <circle cx="290" cy="346" r="6.5" fill="#FBF7F2"/>
+</svg>

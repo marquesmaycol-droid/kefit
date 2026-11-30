@@ -1,0 +1,6 @@
+{
+  "name": "Kefit.",
+  "description": "Delivery de pudín simbiótico de kéfir en Cusco — Prototipo navegable de 19 pantallas.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

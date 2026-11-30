@@ -1,0 +1,28 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body {
+    font-family: "Nunito", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    color: #3B1E14;
+    background-color: #FAF6F3;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Clean custom scrollbar inside mobile frame */
+.kefit-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+.kefit-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.kefit-scroll::-webkit-scrollbar-thumb {
+  background: rgba(59, 30, 20, 0.12);
+  border-radius: 9999px;
+}
