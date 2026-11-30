@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  Box,
   Calendar,
   Check,
   ChevronRight,
@@ -9,8 +8,6 @@ import {
   MessageCircle,
   Minus,
   Plus,
-  QrCode,
-  ShieldCheck,
   Snowflake,
   Sparkles,
   Thermometer,
@@ -23,7 +20,6 @@ import {
   FLAVORS,
   GOAL_HEALTH_INSIGHTS,
   PAYMENT_METHODS,
-  PRODUCTION_TIMELINE,
 } from '../data/kefitData';
 import {
   calculatePackPricing,
@@ -44,50 +40,67 @@ import {
 
 /* Screen 10: Inicio */
 interface Screen10Props {
+  isAuthenticated: boolean;
   name: string;
   avatarColor: AvatarColorId;
   goal: GoalId;
   waterGlasses: number;
+  packMix: PackMix;
   consumedCups: boolean[];
+  lastOrderConfirmed: boolean;
   showWelcomeToast: boolean;
   onDismissWelcomeToast: () => void;
+  onSelectGoal: (goal: GoalId) => void;
   onToggleCup: (index: number) => void;
   onUpdateWater: (delta: number) => void;
   onSelectProduct: (flavor: FlavorId) => void;
+  onStartAuth: () => void;
   onNavigate: (screen: ScreenId) => void;
 }
 
+const QUICK_GOAL_PILLS: Array<{id: GoalId; label: string}> = [
+  {id: 'muscle', label: 'Ganar músculo'},
+  {id: 'fit', label: 'En forma'},
+  {id: 'joints', label: 'Articulaciones'},
+];
+
 export const Screen10Inicio: React.FC<Screen10Props> = ({
+  isAuthenticated,
   name,
   avatarColor,
   goal,
   waterGlasses,
+  packMix,
   consumedCups,
+  lastOrderConfirmed,
   showWelcomeToast,
   onDismissWelcomeToast,
+  onSelectGoal,
   onToggleCup,
   onUpdateWater,
   onSelectProduct,
+  onStartAuth,
   onNavigate,
 }) => {
   const firstName = getFirstName(name);
   const initial = getInitial(name);
   const consumedCount = consumedCups.filter(Boolean).length;
   const hydration = getHydrationStatus(waterGlasses, goal);
+  const pricing = calculatePackPricing(packMix);
   const dailyInsight =
     (GOAL_HEALTH_INSIGHTS[goal] ?? GOAL_HEALTH_INSIGHTS.muscle)[0];
 
   return (
     <div className="relative flex-1 bg-[#FAF8F7] overflow-y-auto kefit-scroll px-5 pt-4 pb-5 space-y-4">
-      {/* Top Floating Welcome Toast matching Screenshot 10 */}
-      {showWelcomeToast ? (
+      {/* Top Bar / Welcome Toast */}
+      {isAuthenticated && showWelcomeToast ? (
         <div className="relative z-20 rounded-2xl bg-white border border-[#EFE7E4] px-4 py-3 shadow-[0_10px_28px_rgba(59,30,20,0.1)] flex items-start justify-between gap-2">
           <div>
             <p className="text-[13.5px] font-extrabold text-[#3B1E14]">
               ¡Bienvenido a Kefit, {firstName}!
             </p>
             <p className="text-[12px] text-[#7A635B] mt-0.5">
-              Tu pack recomendado ya está en la pestaña Pack.
+              Tu pack ya está listo en la pestaña Pack.
             </p>
           </div>
           <button
@@ -100,63 +113,72 @@ export const Screen10Inicio: React.FC<Screen10Props> = ({
           </button>
         </div>
       ) : (
-        <div className="flex items-center justify-between pt-0.5">
-          <div>
-            <p className="text-[12px] font-bold text-[#9A857D]">Buenos días, Cusco</p>
-            <h1 className="text-[21px] font-black text-[#3B1E14] leading-tight">
-              Hola, {firstName}
-            </h1>
+        <div className="flex items-center justify-between gap-2 pt-0.5">
+          <div className="min-w-0">
+            {isAuthenticated ? (
+              <>
+                <p className="text-[12px] font-bold text-[#9A857D]">Cusco</p>
+                <h1 className="text-[22px] font-black text-[#3B1E14] leading-tight truncate">
+                  Hola, {firstName}
+                </h1>
+              </>
+            ) : (
+              <>
+                <span className="text-[24px] font-black tracking-tight text-[#D96863] leading-none">
+                  kefit<span className="text-[#F59B23]">.</span>
+                </span>
+                <p className="text-[12px] font-bold text-[#8E7971] mt-0.5">
+                  Cusco · explora sin registro
+                </p>
+              </>
+            )}
           </div>
-          <button
-            type="button"
-            onClick={() => onNavigate('16')}
-            aria-label="Ir a mi perfil"
-            className="cursor-pointer rounded-full focus-visible:outline-2 focus-visible:outline-[#D96863]"
-          >
-            <UserAvatar initial={initial} colorId={avatarColor} size="sm" />
-          </button>
+
+          {isAuthenticated ? (
+            <button
+              type="button"
+              onClick={() => onNavigate('16')}
+              aria-label="Ir a mi perfil"
+              className="cursor-pointer rounded-full focus-visible:outline-2 focus-visible:outline-[#D96863] shrink-0"
+            >
+              <UserAvatar initial={initial} colorId={avatarColor} size="sm" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onStartAuth}
+              className="px-3.5 py-2 rounded-full bg-white border border-[#EBE2DE] hover:border-[#D96863] text-[12.5px] font-extrabold text-[#3B1E14] shrink-0 transition-colors cursor-pointer"
+            >
+              Entrar
+            </button>
+          )}
         </div>
       )}
 
-      {/* Coral Delivery Banner */}
-      <button
-        type="button"
-        onClick={() => onNavigate('14')}
-        className="w-full text-left rounded-3xl bg-[#D96863] hover:bg-[#CE5E59] text-white p-4 flex items-center gap-3.5 shadow-[0_8px_20px_rgba(217,104,99,0.22)] transition-colors cursor-pointer"
-      >
-        <div className="w-11 h-11 rounded-2xl bg-white/18 flex items-center justify-center shrink-0">
-          <Truck className="w-5 h-5 text-white" />
-        </div>
-        <div className="flex-1 min-w-0">
-          <p className="text-[14.5px] font-extrabold leading-snug">
-            Camioneta del lunes 16 de noviembre
-          </p>
-          <p className="text-[12px] text-white/90 mt-0.5">
-            Tu pack llega 8:00 – 11:00 a. m.
-          </p>
-        </div>
-        <ChevronRight className="w-5 h-5 text-white/85 shrink-0" />
-      </button>
-
-      {/* Batch Freshness Card */}
-      <div className="relative rounded-3xl bg-white border border-[#EFE7E4] p-4.5 overflow-hidden shadow-[0_2px_12px_rgba(59,30,20,0.03)]">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-10 -right-10 w-36 h-36 rounded-full bg-[#FDF0EE]"
-        />
-
-        <div className="relative z-10 flex items-start justify-between gap-2">
-          <div className="flex-1">
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FEF4E1] text-[#A86408] text-[11px] font-extrabold mb-2.5">
-              <Snowflake className="w-3 h-3" />
-              Fresco 7 días
-            </span>
-            <h2 className="text-[20px] leading-[1.18] font-black text-[#3B1E14]">
-              Nuevo lote #K-2411 en tu nevera
-            </h2>
+      {!isAuthenticated && !lastOrderConfirmed ? (
+        /* Clean Hero Card */
+        <div className="relative rounded-3xl bg-white border border-[#EFE7E4] p-4.5 overflow-hidden shadow-[0_4px_16px_rgba(59,30,20,0.04)] flex items-center justify-between gap-3">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-12 -right-12 w-36 h-36 rounded-full bg-[#FDF0EE]"
+          />
+          <div className="relative z-10 flex-1 min-w-0">
+            <h1 className="text-[20px] leading-[1.18] font-black text-[#3B1E14]">
+              Pack semanal · S/ {pricing.finalTotal}
+            </h1>
+            <p className="text-[12.5px] text-[#7A635B] mt-1">
+              6 vasitos · envío gratis los lunes
+            </p>
+            <button
+              type="button"
+              onClick={() => onNavigate('13')}
+              className="mt-3.5 h-[42px] px-5 rounded-2xl bg-[#D96863] hover:bg-[#CA5954] text-white text-[13px] font-extrabold shadow-[0_6px_16px_rgba(217,104,99,0.25)] transition-colors cursor-pointer inline-flex items-center gap-1.5"
+            >
+              <span>Armar mi pack</span>
+              <ChevronRight className="w-4 h-4" />
+            </button>
           </div>
-
-          <div className="flex items-center shrink-0 pt-2">
+          <div className="relative z-10 flex items-center shrink-0">
             <div className="-rotate-6 -mr-2">
               <KefitCup variant="mango" size="sm" />
             </div>
@@ -165,130 +187,75 @@ export const Screen10Inicio: React.FC<Screen10Props> = ({
             </div>
           </div>
         </div>
-
-        <p className="relative z-10 text-[12.5px] leading-[1.45] text-[#7A635B] mt-2 mb-3.5">
-          Producido el domingo 8 de noviembre, entregado el lunes. Ultra frescura en
-          cada vasito.
-        </p>
-
-        {/* Gradient progress bar */}
-        <div className="w-full h-2 rounded-full bg-[#F5ECE8] overflow-hidden mb-2">
-          <div
-            className="h-full rounded-full"
-            style={{
-              width: '86%',
-              background: 'linear-gradient(90deg, #D96863 0%, #F59B23 100%)',
-            }}
-          />
-        </div>
-
-        <div className="flex items-center justify-between text-[11px] font-semibold text-[#8E7971]">
-          <span>Cadena de frío 2–5 °C</span>
-          <span className="font-bold text-[#6E564E] tabular-nums">
-            6 de 7 días de frescura
-          </span>
-        </div>
-      </div>
-
-      {/* Weekly Cup Consumption Tracker */}
-      <div className="rounded-3xl bg-white border border-[#EFE7E4] p-4 shadow-[0_2px_12px_rgba(59,30,20,0.03)]">
-        <div className="flex items-center justify-between mb-3">
-          <p className="text-[14px] font-extrabold text-[#3B1E14] tabular-nums">
-            {consumedCount} de 6 vasitos esta semana
-          </p>
-          <span className="px-2.5 py-0.5 rounded-full bg-[#FDF0EE] text-[#C8554F] text-[11px] font-extrabold">
-            Activo
-          </span>
-        </div>
-
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
-            {consumedCups.map((done, idx) => (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => onToggleCup(idx)}
-                aria-label={`Vasito ${idx + 1}: ${done ? 'consumido' : 'pendiente'}`}
-                aria-pressed={done}
-                className={`w-7 h-7 rounded-full flex items-center justify-center transition-all cursor-pointer ${
-                  done
-                    ? 'bg-[#D96863] text-white shadow-[0_2px_6px_rgba(217,104,99,0.28)]'
-                    : 'bg-[#FDF0EE] text-[#D9A19D] hover:bg-[#FBE2DF]'
-                }`}
-              >
-                <Check className="w-3.5 h-3.5" strokeWidth={3} />
-              </button>
-            ))}
-          </div>
-          <p className="text-[11px] text-[#8E7971] leading-[1.3] text-right max-w-[125px]">
-            Semana del 9 al 15 · vas al día
-          </p>
-        </div>
-      </div>
-
-      {/* Hydration & Coach Card */}
-      <div className="rounded-3xl bg-white border border-[#EFE7E4] p-4 shadow-[0_2px_12px_rgba(59,30,20,0.03)] space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-2xl bg-[#FDF0EE] text-[#C8554F] flex items-center justify-center shrink-0">
-              <Droplets className="w-4.5 h-4.5" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-[14px] font-extrabold text-[#3B1E14] tabular-nums">
-                Hidratación: {hydration.glasses}/{hydration.targetGlasses} vasos
-              </p>
-              <p className="text-[11px] text-[#7A635B] tabular-nums">
-                {(hydration.ml / 1000).toFixed(2)} L de {(hydration.targetMl / 1000).toFixed(2)} L hoy
-              </p>
-            </div>
-          </div>
-
+      ) : (
+        <>
+          {/* Coral Delivery Banner */}
           <button
             type="button"
-            onClick={() => onUpdateWater(1)}
-            aria-label="Registrar 1 vaso de agua"
-            className="h-8 px-3 rounded-full bg-[#FDF0EE] hover:bg-[#FBE2DF] text-[#C8554F] text-[11.5px] font-extrabold inline-flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
+            onClick={() => onNavigate(isAuthenticated ? '14' : '13')}
+            className="w-full text-left rounded-3xl bg-[#D96863] hover:bg-[#CE5E59] text-white p-4 flex items-center gap-3.5 shadow-[0_8px_20px_rgba(217,104,99,0.22)] transition-colors cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5" strokeWidth={2.5} />
-            <span>1 vaso</span>
+            <div className="w-10 h-10 rounded-2xl bg-white/18 flex items-center justify-center shrink-0">
+              <Truck className="w-5 h-5 text-white" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-[13.5px] font-extrabold leading-snug">
+                Próxima entrega: lunes 8–11 a.&nbsp;m.
+              </p>
+              <p className="text-[12px] text-white/90 mt-0.5">
+                Lote fresco #K-2411 · cadena de frío
+              </p>
+            </div>
+            <ChevronRight className="w-5 h-5 text-white/85 shrink-0" />
+          </button>
+
+          {/* Compact Weekly Cup Consumption Tracker */}
+          <div className="rounded-3xl bg-white border border-[#EFE7E4] p-4 shadow-[0_2px_12px_rgba(59,30,20,0.03)]">
+            <div className="flex items-center justify-between mb-2.5">
+              <p className="text-[14px] font-extrabold text-[#3B1E14] tabular-nums">
+                {consumedCount} de 6 vasitos esta semana
+              </p>
+              <span className="px-2.5 py-0.5 rounded-full bg-[#FDF0EE] text-[#C8554F] text-[11px] font-extrabold">
+                Activo
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {consumedCups.map((done, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => onToggleCup(idx)}
+                  aria-label={`Vasito ${idx + 1}: ${done ? 'consumido' : 'pendiente'}`}
+                  aria-pressed={done}
+                  className={`w-7 h-7 rounded-full flex items-center justify-center transition-all cursor-pointer ${
+                    done
+                      ? 'bg-[#D96863] text-white shadow-[0_2px_6px_rgba(217,104,99,0.28)]'
+                      : 'bg-[#FDF0EE] text-[#D9A19D] hover:bg-[#FBE2DF]'
+                  }`}
+                >
+                  <Check className="w-3.5 h-3.5" strokeWidth={3} />
+                </button>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* Sabores */}
+      <div>
+        <div className="flex items-center justify-between mb-2.5">
+          <p className="text-[11px] font-extrabold tracking-[0.12em] uppercase text-[#C8554F]">
+            SABORES
+          </p>
+          <button
+            type="button"
+            onClick={() => onNavigate('11')}
+            className="text-[12px] font-extrabold text-[#C8554F] hover:underline cursor-pointer"
+          >
+            Ver todos
           </button>
         </div>
-
-        <div className="w-full h-1.5 rounded-full bg-[#F5ECE8] overflow-hidden">
-          <div
-            className="h-full rounded-full transition-all duration-300"
-            style={{
-              width: `${hydration.percent}%`,
-              background: 'linear-gradient(90deg, #D96863 0%, #F59B23 100%)',
-            }}
-          />
-        </div>
-
-        <div className="rounded-2xl bg-[#FAF8F7] border border-[#F1E8E4] p-3">
-          <p className="text-[11px] font-extrabold text-[#A86408] uppercase tracking-wide">
-            {dailyInsight.badge} · {dailyInsight.title}
-          </p>
-          <p className="text-[11.5px] leading-[1.4] text-[#6E564E] mt-1">
-            {dailyInsight.body}
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => onNavigate('20')}
-          className="w-full h-[42px] rounded-2xl bg-[#3B1E14] hover:bg-[#4D2B1D] text-white text-[12.5px] font-extrabold flex items-center justify-center gap-2 transition-colors cursor-pointer"
-        >
-          <Sparkles className="w-4 h-4 text-[#F59B23]" />
-          <span>Abrir Coach de Salud y consejos</span>
-          <ChevronRight className="w-4 h-4 text-white/80" />
-        </button>
-      </div>
-
-      {/* Elige tu vasito */}
-      <div>
-        <p className="text-[11px] font-extrabold tracking-[0.12em] uppercase text-[#C8554F] mb-2.5">
-          ELIGE TU VASITO
-        </p>
         <div className="grid grid-cols-2 gap-3">
           {(['cacao', 'mango'] as FlavorId[]).map((flavorId) => {
             const flavor = FLAVORS[flavorId];
@@ -297,7 +264,7 @@ export const Screen10Inicio: React.FC<Screen10Props> = ({
                 key={flavorId}
                 type="button"
                 onClick={() => onSelectProduct(flavorId)}
-                className="relative text-left rounded-3xl p-3.5 h-[146px] overflow-hidden flex flex-col justify-between transition-transform active:scale-[0.98] cursor-pointer"
+                className="relative text-left rounded-3xl p-3.5 h-[142px] overflow-hidden flex flex-col justify-between transition-transform active:scale-[0.98] cursor-pointer"
                 style={{backgroundColor: flavor.cardBg}}
               >
                 <div
@@ -333,32 +300,78 @@ export const Screen10Inicio: React.FC<Screen10Props> = ({
         </div>
       </div>
 
-      {/* Por qué Kefit */}
-      <div className="pb-1">
-        <p className="text-[11px] font-extrabold tracking-[0.12em] uppercase text-[#C8554F] mb-2.5">
-          POR QUÉ KEFIT
-        </p>
-        <div className="grid grid-cols-2 gap-3">
-          <div className="rounded-2xl bg-white border border-[#EFE7E4] p-3.5">
-            <div className="w-8 h-8 rounded-xl bg-[#FDF0EE] text-[#C8554F] flex items-center justify-center mb-2">
-              <Sparkles className="w-4 h-4" />
+      {/* Compact Hydration & Goal Card */}
+      <div className="rounded-3xl bg-white border border-[#EFE7E4] p-4 shadow-[0_2px_12px_rgba(59,30,20,0.03)] space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-2xl bg-[#FDF0EE] text-[#C8554F] flex items-center justify-center shrink-0">
+              <Droplets className="w-4.5 h-4.5" />
             </div>
-            <p className="text-[13px] font-extrabold text-[#3B1E14]">
-              10–50B UFC vivos
-            </p>
-            <p className="text-[11px] text-[#7A635B] mt-0.5">
-              Fermentación lenta de 24 h
-            </p>
-          </div>
-          <div className="rounded-2xl bg-white border border-[#EFE7E4] p-3.5">
-            <div className="w-8 h-8 rounded-xl bg-[#FEF4E1] text-[#A86408] flex items-center justify-center mb-2">
-              <ShieldCheck className="w-4 h-4" />
+            <div className="min-w-0">
+              <p className="text-[14px] font-extrabold text-[#3B1E14] tabular-nums">
+                Agua hoy: {hydration.glasses}/{hydration.targetGlasses} vasos
+              </p>
+              <p className="text-[11px] text-[#7A635B] tabular-nums">
+                {(hydration.ml / 1000).toFixed(1)} de {(hydration.targetMl / 1000).toFixed(1)} L
+              </p>
             </div>
-            <p className="text-[13px] font-extrabold text-[#3B1E14]">10 g colágeno</p>
-            <p className="text-[11px] text-[#7A635B] mt-0.5">
-              Dosis clínica sin relleno
-            </p>
           </div>
+
+          <button
+            type="button"
+            onClick={() => onUpdateWater(1)}
+            aria-label="Registrar 1 vaso de agua"
+            className="h-8 px-3 rounded-full bg-[#FDF0EE] hover:bg-[#FBE2DF] text-[#C8554F] text-[11.5px] font-extrabold inline-flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" strokeWidth={2.5} />
+            <span>1 vaso</span>
+          </button>
+        </div>
+
+        <div className="w-full h-1.5 rounded-full bg-[#F5ECE8] overflow-hidden">
+          <div
+            className="h-full rounded-full transition-all duration-300"
+            style={{
+              width: `${hydration.percent}%`,
+              background: 'linear-gradient(90deg, #D96863 0%, #F59B23 100%)',
+            }}
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="Objetivo de salud rápido">
+          {QUICK_GOAL_PILLS.map((pill) => {
+            const active = goal === pill.id;
+            return (
+              <button
+                key={pill.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => onSelectGoal(pill.id)}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-[#D96863] text-white'
+                    : 'bg-[#FAF4F1] text-[#6E564E] hover:bg-[#F3E7E2]'
+                }`}
+              >
+                {pill.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#F4ECE8]">
+          <p className="text-[11.5px] text-[#6E564E] truncate">
+            <span className="font-extrabold text-[#A86408]">Tip:</span> {dailyInsight.title}
+          </p>
+          <button
+            type="button"
+            onClick={() => onNavigate('20')}
+            className="px-3 py-1.5 rounded-xl bg-[#3B1E14] hover:bg-[#4D2B1D] text-white text-[11.5px] font-extrabold inline-flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
+          >
+            <Sparkles className="w-3 h-3 text-[#F59B23]" />
+            <span>Coach</span>
+          </button>
         </div>
       </div>
     </div>
@@ -388,17 +401,8 @@ export const Screen11Sabores: React.FC<Screen11Props> = ({
           <h1 className="text-[28px] font-black text-[#3B1E14] leading-tight">
             Sabores
           </h1>
-          <p className="text-[13px] text-[#7A635B] mt-0.5 leading-[1.4]">
-            Dos notas, un mismo kéfir vivo · toca el vasito para ver dosis activas
-          </p>
-        </div>
-
-        {/* Batch info bar */}
-        <div className="rounded-2xl bg-white border border-[#EFE7E4] px-3.5 py-2.5 flex items-center gap-2.5">
-          <Snowflake className="w-4 h-4 text-[#C8554F] shrink-0" />
-          <p className="text-[11.5px] leading-[1.4] text-[#6E564E]">
-            Lote #K-2411 · producido domingo 8 de noviembre · caduca domingo 15 de
-            noviembre
+          <p className="text-[13px] text-[#7A635B] mt-0.5">
+            Elige tus 6 vasitos (S/ 50 el pack)
           </p>
         </div>
 
@@ -417,49 +421,34 @@ export const Screen11Sabores: React.FC<Screen11Props> = ({
                 className="pointer-events-none absolute -bottom-10 -right-8 w-40 h-40 rounded-full bg-white/12"
               />
 
-              <div className="relative z-10 flex items-stretch justify-between gap-2">
-                <div className="flex-1 min-w-0 flex flex-col justify-between">
-                  <div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <button
-                        type="button"
-                        onClick={() => onSelectProduct(flavorId)}
-                        className="text-[19px] font-black leading-tight text-left hover:underline cursor-pointer"
-                        style={{color: flavor.textColor}}
-                      >
-                        {flavor.name}
-                      </button>
-                      <span className="px-2.5 py-0.5 rounded-full bg-white/25 text-[11.5px] font-extrabold tabular-nums"
-                        style={{color: flavor.textColor}}
-                      >
-                        S/ {flavor.price}
-                      </span>
-                    </div>
-
-                    <div className="flex flex-wrap gap-1.5 mt-2">
-                      {flavor.badges.map((b) => (
-                        <span
-                          key={b}
-                          className="px-2.5 py-0.5 rounded-full bg-white text-[#3B1E14] text-[10.5px] font-extrabold"
-                        >
-                          {b}
-                        </span>
-                      ))}
-                    </div>
-
-                    <p
-                      className="text-[12px] leading-[1.4] mt-2.5"
-                      style={{color: flavor.subTextColor}}
+              <div className="relative z-10 flex items-center justify-between gap-2">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => onSelectProduct(flavorId)}
+                      className="text-[19px] font-black leading-tight text-left hover:underline cursor-pointer"
+                      style={{color: flavor.textColor}}
                     >
-                      {flavor.description}
-                    </p>
+                      {flavor.name}
+                    </button>
+                    <span
+                      className="px-2.5 py-0.5 rounded-full bg-white/25 text-[11.5px] font-extrabold tabular-nums"
+                      style={{color: flavor.textColor}}
+                    >
+                      S/ {flavor.price}
+                    </span>
                   </div>
 
+                  <span className="inline-block mt-2 px-2.5 py-0.5 rounded-full bg-white text-[#3B1E14] text-[10.5px] font-extrabold">
+                    {flavor.homeBadge}
+                  </span>
+
                   <p
-                    className="text-[11px] font-semibold mt-3 opacity-85"
+                    className="text-[12px] leading-[1.4] mt-2"
                     style={{color: flavor.subTextColor}}
                   >
-                    {flavor.weight}
+                    {flavor.description}
                   </p>
                 </div>
 
@@ -505,22 +494,18 @@ export const Screen11Sabores: React.FC<Screen11Props> = ({
             </div>
           );
         })}
-
-        <p className="text-center text-[12px] text-[#7A635B] pt-0.5">
-          Precio pack de 6: S/ 50 · ahorras S/ 4.00
-        </p>
       </div>
 
       {/* Bottom Floating Pack Summary Bar */}
       <div className="mt-3 rounded-2xl bg-white border border-[#EFE7E4] px-4 py-3 flex items-center justify-between gap-3 shadow-[0_6px_20px_rgba(59,30,20,0.06)]">
         <div className="min-w-0">
           <p className="text-[14px] font-black text-[#3B1E14] tabular-nums">
-            {pricing.totalCups} vasitos · S/ {pricing.unitTotal}
+            {pricing.totalCups}/6 vasitos · S/ {pricing.finalTotal}
           </p>
           <p className="text-[11.5px] font-bold text-[#C8554F] truncate">
             {pricing.isCompletePack
-              ? 'Pack completo: S/ 50 · ahorras S/ 4.00'
-              : `Te faltan ${Math.max(0, 6 - pricing.totalCups)} para pack de S/ 50`}
+              ? 'Pack completo · ahorras S/ 4'
+              : `Faltan ${Math.max(0, 6 - pricing.totalCups)} para pack de S/ 50`}
           </p>
         </div>
         <button
@@ -528,7 +513,7 @@ export const Screen11Sabores: React.FC<Screen11Props> = ({
           onClick={onGoPack}
           className="px-4 py-2.5 rounded-full bg-[#D96863] hover:bg-[#CA5954] text-white text-[12.5px] font-extrabold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
         >
-          Armar pack
+          Ir al pack
         </button>
       </div>
     </div>
@@ -726,12 +711,14 @@ export const Screen12FichaProducto: React.FC<Screen12Props> = ({
 
 /* Screen 13: Pack semanal */
 interface Screen13Props {
+  isAuthenticated: boolean;
   packMix: PackMix;
   onUpdateMix: (flavor: FlavorId, delta: number) => void;
   onGoCheckout: () => void;
 }
 
 export const Screen13PackSemanal: React.FC<Screen13Props> = ({
+  isAuthenticated,
   packMix,
   onUpdateMix,
   onGoCheckout,
@@ -741,59 +728,41 @@ export const Screen13PackSemanal: React.FC<Screen13Props> = ({
 
   return (
     <div className="flex-1 bg-[#FAF8F7] overflow-y-auto kefit-scroll px-5 pt-5 pb-5 space-y-4">
-      <div>
-        <h1 className="text-[28px] font-black text-[#3B1E14] leading-tight">
-          Pack semanal
-        </h1>
-        <p className="text-[13.5px] text-[#7A635B] mt-0.5">
-          Tu ciclo de frescura, semana a semana
-        </p>
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <h1 className="text-[28px] font-black text-[#3B1E14] leading-tight">
+            Pack semanal
+          </h1>
+          <p className="text-[13px] text-[#7A635B] mt-0.5">
+            Cada lunes · envío gratis
+          </p>
+        </div>
+        <span className="mt-1 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FDF0EE] text-[#C8554F] text-[11px] font-extrabold shrink-0">
+          {isAuthenticated ? 'Activa' : 'Sin registro'}
+        </span>
       </div>
 
-      {/* Hero Blush Pack Card */}
-      <div className="relative rounded-3xl bg-[#FDF0EE] border border-[#F3C5C1] p-4.5 overflow-hidden">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-10 -right-10 w-32 h-32 rounded-full bg-white/40"
-        />
-        <div className="relative z-10 flex items-start justify-between gap-2">
-          <div>
-            <h2 className="text-[18px] font-black text-[#3B1E14] leading-snug">
-              Pack de Recuperación
-              <br />
-              Semanal
-            </h2>
-            <p className="text-[12.5px] text-[#7A635B] mt-1">
-              {pricing.totalCups} vasitos · cada lunes a tu puerta
-            </p>
-          </div>
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white text-[#C8554F] text-[11.5px] font-extrabold shrink-0">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#D96863]" />
-            Activa
+      {/* Compact Price Banner */}
+      <div className="rounded-3xl bg-[#FDF0EE] border border-[#F3C5C1] p-4 flex items-center justify-between gap-3">
+        <div>
+          <p className="text-[28px] font-black text-[#3B1E14] leading-none tabular-nums">
+            S/ {pricing.finalTotal}{' '}
+            <span className="text-[13px] font-bold text-[#7A635B]">/ semana</span>
+          </p>
+          <p className="text-[12px] text-[#6E564E] mt-1 tabular-nums">
+            {pricing.totalCups} vasitos · delivery incluido
+          </p>
+        </div>
+        {pricing.savings > 0 && (
+          <span className="px-3 py-1 rounded-full bg-[#FEF4E1] text-[#A86408] text-[11.5px] font-extrabold tabular-nums shrink-0">
+            Ahorras S/ {pricing.savings}
           </span>
-        </div>
-
-        <div className="relative z-10 flex items-end justify-between mt-4">
-          <div>
-            <p className="text-[28px] font-black text-[#3B1E14] leading-none tabular-nums">
-              S/ {pricing.finalTotal}{' '}
-              <span className="text-[13px] font-bold text-[#7A635B]">/ semana</span>
-            </p>
-            <p className="text-[11.5px] text-[#9A857D] line-through mt-1 tabular-nums">
-              S/ {pricing.unitTotal} unitario
-            </p>
-          </div>
-          {pricing.savings > 0 && (
-            <span className="px-3 py-1 rounded-full bg-[#FEF4E1] text-[#A86408] text-[11.5px] font-extrabold tabular-nums">
-              Ahorras S/ {pricing.savings.toFixed(2)}
-            </span>
-          )}
-        </div>
+        )}
       </div>
 
       {/* Tu mezcla */}
-      <div>
-        <div className="flex items-center justify-between mb-2">
+      <div className="rounded-3xl bg-white border border-[#EFE7E4] p-4 space-y-3.5">
+        <div className="flex items-center justify-between">
           <p className="text-[11px] font-extrabold tracking-[0.12em] uppercase text-[#C8554F]">
             TU MEZCLA
           </p>
@@ -802,130 +771,94 @@ export const Screen13PackSemanal: React.FC<Screen13Props> = ({
           </p>
         </div>
 
-        <div className="rounded-3xl bg-white border border-[#EFE7E4] p-4 space-y-3.5">
-          {(['cacao', 'mango'] as FlavorId[]).map((flavorId) => {
-            const flavor = FLAVORS[flavorId];
-            const count = packMix[flavorId];
-            return (
-              <div
-                key={flavorId}
-                className="flex items-center justify-between gap-3 pb-3 border-b border-[#F5EEEC] last:border-b-0 last:pb-0"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-11 h-11 rounded-2xl bg-[#FAF4F1] flex items-center justify-center shrink-0">
-                    <KefitCup variant={flavorId} size="xs" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[14.5px] font-extrabold text-[#3B1E14] truncate">
-                      {flavor.name}
-                    </p>
-                    <p className="text-[11.5px] text-[#8E7971]">S/ 9 unitario</p>
-                  </div>
+        {(['cacao', 'mango'] as FlavorId[]).map((flavorId) => {
+          const flavor = FLAVORS[flavorId];
+          const count = packMix[flavorId];
+          return (
+            <div
+              key={flavorId}
+              className="flex items-center justify-between gap-3 pb-3 border-b border-[#F5EEEC] last:border-b-0 last:pb-0"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-2xl bg-[#FAF4F1] flex items-center justify-center shrink-0">
+                  <KefitCup variant={flavorId} size="xs" />
                 </div>
-
-                <div className="flex items-center gap-2.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => onUpdateMix(flavorId, -1)}
-                    aria-label={`Restar ${flavor.name}`}
-                    className="w-8 h-8 rounded-xl bg-[#FDF0EE] hover:bg-[#FBE2DF] text-[#C8554F] flex items-center justify-center cursor-pointer transition-colors"
-                  >
-                    <Minus className="w-3.5 h-3.5" strokeWidth={2.5} />
-                  </button>
-                  <span className="w-4 text-center text-[15px] font-black text-[#3B1E14] tabular-nums">
-                    {count}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => onUpdateMix(flavorId, 1)}
-                    aria-label={`Sumar ${flavor.name}`}
-                    className="w-8 h-8 rounded-xl bg-[#FDF0EE] hover:bg-[#FBE2DF] text-[#C8554F] flex items-center justify-center cursor-pointer transition-colors"
-                  >
-                    <Plus className="w-3.5 h-3.5" strokeWidth={2.5} />
-                  </button>
+                <div className="min-w-0">
+                  <p className="text-[14.5px] font-extrabold text-[#3B1E14] truncate">
+                    {flavor.name}
+                  </p>
+                  <p className="text-[11.5px] text-[#8E7971]">S/ {flavor.price} c/u</p>
                 </div>
               </div>
-            );
-          })}
 
-          <div>
-            <div className="w-full h-1.5 rounded-full bg-[#F5ECE8] overflow-hidden">
-              <div
-                className="h-full rounded-full bg-[#D96863] transition-all duration-300"
-                style={{width: `${progressPct}%`}}
-              />
+              <div className="flex items-center gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onUpdateMix(flavorId, -1)}
+                  aria-label={`Restar ${flavor.name}`}
+                  className="w-8 h-8 rounded-xl bg-[#FDF0EE] hover:bg-[#FBE2DF] text-[#C8554F] flex items-center justify-center cursor-pointer transition-colors"
+                >
+                  <Minus className="w-3.5 h-3.5" strokeWidth={2.5} />
+                </button>
+                <span className="w-4 text-center text-[15px] font-black text-[#3B1E14] tabular-nums">
+                  {count}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onUpdateMix(flavorId, 1)}
+                  aria-label={`Sumar ${flavor.name}`}
+                  className="w-8 h-8 rounded-xl bg-[#FDF0EE] hover:bg-[#FBE2DF] text-[#C8554F] flex items-center justify-center cursor-pointer transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" strokeWidth={2.5} />
+                </button>
+              </div>
             </div>
-            <p className="text-[11.5px] text-[#8E7971] mt-2">
-              {pricing.isCompletePack
-                ? `Mezcla completa: ${packMix.cacao} cacao + ${packMix.mango} mango (o como la dejes).`
-                : `Llevas ${pricing.totalCups} vasitos (${packMix.cacao} cacao + ${packMix.mango} mango).`}
-            </p>
-          </div>
+          );
+        })}
+
+        <div className="w-full h-1.5 rounded-full bg-[#F5ECE8] overflow-hidden">
+          <div
+            className="h-full rounded-full bg-[#D96863] transition-all duration-300"
+            style={{width: `${progressPct}%`}}
+          />
         </div>
       </div>
 
-      {/* Próxima entrega + Checkout CTA */}
+      {/* Entrega + Checkout CTA */}
       <div className="rounded-3xl bg-white border border-[#EFE7E4] p-4 space-y-3">
-        <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-[#FDF0EE] text-[#C8554F] flex items-center justify-center shrink-0">
-            <Calendar className="w-5 h-5" />
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-2xl bg-[#FDF0EE] text-[#C8554F] flex items-center justify-center shrink-0">
+            <Calendar className="w-4.5 h-4.5" />
           </div>
           <div>
-            <p className="text-[14.5px] font-extrabold text-[#3B1E14]">
-              Próxima entrega: lunes 16 de noviembre
+            <p className="text-[14px] font-extrabold text-[#3B1E14]">
+              Lunes 16 nov · 8:00 – 11:00 a. m.
             </p>
-            <p className="text-[12px] text-[#7A635B] mt-0.5">
-              Ventana 8:00 – 11:00 a. m. · a domicilio
+            <p className="text-[11.5px] text-[#7A635B]">
+              Entrega refrigerada a domicilio
             </p>
           </div>
-        </div>
-
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FDF0EE] text-[#C8554F] text-[11.5px] font-extrabold">
-            <Truck className="w-3.5 h-3.5" />
-            Camioneta del lunes
-          </span>
-          <span className="px-3 py-1 rounded-full border border-[#EBE2DE] text-[#6E564E] text-[11.5px] font-bold">
-            Lote #K-2412
-          </span>
         </div>
 
         <button
           type="button"
           onClick={onGoCheckout}
           disabled={pricing.totalCups === 0}
-          className="w-full h-[46px] rounded-2xl bg-[#D96863] hover:bg-[#CA5954] disabled:bg-[#E7B5B2] text-white text-[14px] font-extrabold flex items-center justify-center gap-2 cursor-pointer transition-colors"
+          className="w-full h-[48px] rounded-2xl bg-[#D96863] hover:bg-[#CA5954] disabled:bg-[#E7B5B2] text-white text-[14.5px] font-extrabold flex items-center justify-center gap-2 cursor-pointer transition-colors"
         >
-          <span>Confirmar y pagar S/ {pricing.finalTotal}</span>
+          <span>
+            {isAuthenticated
+              ? `Pagar · S/ ${pricing.finalTotal}`
+              : `Pedir ahora · S/ ${pricing.finalTotal}`}
+          </span>
           <ChevronRight className="w-4 h-4" />
         </button>
-      </div>
 
-      {/* Cómo se hizo tu pack */}
-      <div className="pb-1">
-        <p className="text-[11px] font-extrabold tracking-[0.12em] uppercase text-[#C8554F] mb-2.5">
-          CÓMO SE HIZO TU PACK
-        </p>
-        <div className="rounded-3xl bg-white border border-[#EFE7E4] p-4 space-y-3.5">
-          {PRODUCTION_TIMELINE.map((step) => (
-            <div key={step.day} className="flex items-start gap-3">
-              <span
-                className="w-10 h-10 rounded-2xl text-[10.5px] font-black flex items-center justify-center shrink-0"
-                style={{backgroundColor: step.tint, color: step.text}}
-              >
-                {step.day}
-              </span>
-              <div>
-                <p className="text-[13.5px] font-extrabold text-[#3B1E14]">
-                  {step.title}
-                </p>
-                <p className="text-[11.5px] text-[#7A635B] mt-0.5">
-                  {step.description}
-                </p>
-              </div>
-            </div>
-          ))}
-        </div>
+        {!isAuthenticated && (
+          <p className="text-center text-[11.5px] text-[#8E7971]">
+            Solo te pediremos tu celular al confirmar.
+          </p>
+        )}
       </div>
     </div>
   );
@@ -1055,8 +988,7 @@ export const Screen14Checkout: React.FC<Screen14Props> = ({
             })}
           </div>
 
-          <div className="flex items-center gap-2 mt-3 text-[12px] text-[#7A635B]">
-            <QrCode className="w-4 h-4 text-[#9A857D] shrink-0" />
+          <div className="flex items-center gap-2 mt-2.5 text-[12px] text-[#7A635B]">
             <span>{getPaymentQrCaption(paymentMethod)}</span>
           </div>
         </div>
@@ -1071,9 +1003,6 @@ export const Screen14Checkout: React.FC<Screen14Props> = ({
         >
           Pagar S/ {pricing.finalTotal} con {methodName}
         </button>
-        <p className="text-center text-[11.5px] text-[#9A857D] mt-2">
-          Sin sorpresas: el monto incluye el pack y el delivery es gratis.
-        </p>
       </div>
     </div>
   );
@@ -1081,15 +1010,19 @@ export const Screen14Checkout: React.FC<Screen14Props> = ({
 
 /* Screen 15: Pedido */
 interface Screen15Props {
+  isAuthenticated: boolean;
   packMix: PackMix;
   lastOrderConfirmed: boolean;
+  onGoPack: () => void;
   onBackToStore: () => void;
   onOpenWhatsapp: () => void;
 }
 
 export const Screen15Pedido: React.FC<Screen15Props> = ({
+  isAuthenticated,
   packMix,
   lastOrderConfirmed,
+  onGoPack,
   onBackToStore,
   onOpenWhatsapp,
 }) => {
@@ -1097,136 +1030,108 @@ export const Screen15Pedido: React.FC<Screen15Props> = ({
     <div className="flex-1 bg-[#FAF8F7] overflow-y-auto kefit-scroll px-5 pt-5 pb-5 space-y-4">
       <div>
         <h1 className="text-[28px] font-black text-[#3B1E14] leading-tight">
-          Pedido y frescura
+          Pedido
         </h1>
-        <p className="text-[13.5px] text-[#7A635B] mt-0.5">
-          La Ultra Frescura, pantalla a pantalla
+        <p className="text-[13px] text-[#7A635B] mt-0.5">
+          Estado y cuidado en frío
         </p>
       </div>
 
+      {!isAuthenticated && !lastOrderConfirmed && (
+        <div className="rounded-3xl bg-[#FDF0EE] border border-[#F3C5C1] p-4 space-y-3">
+          <div>
+            <p className="text-[15px] font-black text-[#3B1E14]">
+              Aún no tienes pedidos
+            </p>
+            <p className="text-[12.5px] text-[#6E564E] mt-1">
+              Arma tu pack semanal cuando quieras y regístrate solo al pagar.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onGoPack}
+            className="w-full h-[44px] rounded-2xl bg-[#D96863] hover:bg-[#CA5954] text-white text-[13.5px] font-extrabold transition-colors cursor-pointer"
+          >
+            Armar mi pack
+          </button>
+        </div>
+      )}
+
       {lastOrderConfirmed && (
-        <div className="rounded-2xl bg-[#FDF0EE] border border-[#F3C5C1] px-4 py-3 flex items-center gap-2.5">
-          <Check className="w-4 h-4 text-[#C8554F] shrink-0" strokeWidth={3} />
-          <p className="text-[12.5px] font-extrabold text-[#3B1E14]">
-            Próximo pack #K-2412 confirmado ({packMix.cacao} cacao + {packMix.mango}{' '}
-            mango) para el lunes 16 de noviembre.
+        <div className="rounded-3xl bg-[#FDF0EE] border border-[#F3C5C1] p-4 space-y-1.5">
+          <div className="flex items-center gap-2 text-[#C8554F] font-extrabold text-[12px]">
+            <Check className="w-4 h-4" strokeWidth={3} />
+            <span>Pedido #K-2412 confirmado</span>
+          </div>
+          <p className="text-[14.5px] font-black text-[#3B1E14]">
+            Lunes 16 nov · 8:00 – 11:00 a. m.
+          </p>
+          <p className="text-[12.5px] text-[#6E564E] tabular-nums">
+            {packMix.cacao} × Cacao Chuncho · {packMix.mango} × Mango Tropical
           </p>
         </div>
       )}
 
-      {/* Hero Freshness Card */}
-      <div className="relative rounded-3xl bg-white border border-[#EFE7E4] p-4.5 overflow-hidden shadow-[0_2px_12px_rgba(59,30,20,0.03)]">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-10 -right-10 w-32 h-32 rounded-full bg-[#FEF4E1]/75"
-        />
-
-        <div className="relative z-10 flex items-center justify-between gap-2 mb-3">
-          <span className="px-3 py-1 rounded-full border border-[#EBE2DE] bg-white text-[#6E564E] text-[11.5px] font-extrabold">
-            Lote #K-2411
-          </span>
-          <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#FDF0EE] text-[#C8554F] text-[11.5px] font-extrabold">
-            <Snowflake className="w-3 h-3" />
-            Cadena de frío 2–5 °C
-          </span>
-        </div>
-
-        <h2 className="relative z-10 text-[22px] font-black text-[#3B1E14] leading-tight">
-          Tu vasito brilla hoy
-        </h2>
-        <p className="relative z-10 text-[13px] text-[#7A635B] mt-1 leading-[1.45] mb-3.5">
-          Consúmelo hoy para el mejor sabor y la mayor carga de probióticos.
-        </p>
-
-        {/* Gradient progress bar */}
-        <div className="w-full h-2 rounded-full bg-[#F5ECE8] overflow-hidden mb-2">
-          <div
-            className="h-full rounded-full"
-            style={{
-              width: '86%',
-              background: 'linear-gradient(90deg, #D96863 0%, #F59B23 100%)',
-            }}
-          />
-        </div>
-
-        <div className="flex items-start justify-between gap-3 text-[12px] mb-3.5">
-          <span className="font-extrabold text-[#C8554F]">
-            6 de 7 días de frescura
-          </span>
-          <span className="font-extrabold text-[#3B1E14] text-right">
-            Caduca domingo 15 de noviembre
-          </span>
-        </div>
-
-        <div className="rounded-2xl bg-[#FAF8F7] border border-[#F1E8E4] p-3 flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-white border border-[#EFE7E4] text-[#C8554F] flex items-center justify-center shrink-0">
-            <Box className="w-4 h-4" />
-          </div>
-          <p className="text-[12px] leading-[1.4] text-[#6E564E]">
-            Entregado lunes 9 de noviembre · 8:42 a. m. · 3 cacao + 3 mango
-          </p>
-        </div>
-      </div>
-
       {/* Cuidado del vasito */}
       <div>
-        <p className="text-[11px] font-extrabold tracking-[0.12em] uppercase text-[#C8554F] mb-2.5">
-          CUIDADO DEL VASETO
+        <p className="text-[11px] font-extrabold tracking-[0.12em] uppercase text-[#C8554F] mb-2">
+          CUIDADO DEL VASITO
         </p>
         <div className="rounded-3xl bg-white border border-[#EFE7E4] divide-y divide-[#F5EEEC]">
           <div className="p-3.5 flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[#FDF0EE] text-[#C8554F] flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-xl bg-[#FDF0EE] text-[#C8554F] flex items-center justify-center shrink-0">
               <Thermometer className="w-4 h-4" />
             </div>
-            <p className="text-[12.5px] text-[#3B1E14] leading-[1.4]">
-              Mantén la cadena de frío: nevera entre 2 °C y 5 °C, nunca el congelador.
+            <p className="text-[13px] font-bold text-[#3B1E14]">
+              Guardar en nevera (2–5 °C), nunca congelar.
             </p>
           </div>
           <div className="p-3.5 flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[#FDF0EE] text-[#C8554F] flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-xl bg-[#FDF0EE] text-[#C8554F] flex items-center justify-center shrink-0">
               <Check className="w-4 h-4" />
             </div>
-            <p className="text-[12.5px] text-[#3B1E14] leading-[1.4]">
-              Agita suavemente antes de abrir: el kéfir vivo se asienta con naturalidad.
+            <p className="text-[13px] font-bold text-[#3B1E14]">
+              Agitar suavemente antes de abrir.
             </p>
           </div>
           <div className="p-3.5 flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[#FDF0EE] text-[#C8554F] flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-xl bg-[#FDF0EE] text-[#C8554F] flex items-center justify-center shrink-0">
               <Snowflake className="w-4 h-4" />
             </div>
-            <p className="text-[12.5px] text-[#3B1E14] leading-[1.4]">
-              Vence el domingo 15 de noviembre: 7 días exactos después de la producción.
+            <p className="text-[13px] font-bold text-[#3B1E14]">
+              Consumir dentro de 7 días para máxima frescura.
             </p>
           </div>
         </div>
       </div>
 
       {/* WhatsApp & Back to Store */}
-      <div className="rounded-3xl bg-white border border-[#EFE7E4] p-4 space-y-3.5">
+      <div className="space-y-2.5">
         <button
           type="button"
           onClick={onOpenWhatsapp}
-          className="w-full text-left flex items-center gap-3 cursor-pointer group"
+          className="w-full rounded-2xl bg-white border border-[#EFE7E4] p-3.5 text-left flex items-center gap-3 cursor-pointer hover:border-[#D96863] transition-colors"
         >
-          <div className="w-10 h-10 rounded-2xl bg-[#D96863] text-white flex items-center justify-center shrink-0 group-hover:bg-[#CA5954] transition-colors">
-            <MessageCircle className="w-5 h-5" />
+          <div className="w-9 h-9 rounded-xl bg-[#FDF0EE] text-[#C8554F] flex items-center justify-center shrink-0">
+            <MessageCircle className="w-4.5 h-4.5" />
           </div>
-          <div>
-            <p className="text-[14px] font-extrabold text-[#3B1E14]">
-              ¿Dudas con tu entrega? Escríbenos por WhatsApp.
+          <div className="flex-1 min-w-0">
+            <p className="text-[13.5px] font-extrabold text-[#3B1E14]">
+              Ayuda por WhatsApp
             </p>
-            <p className="text-[12px] text-[#7A635B]">
-              Respondemos en minutos, de lunes a sábado.
+            <p className="text-[11.5px] text-[#7A635B]">
+              Consultas sobre tu entrega
             </p>
           </div>
+          <ChevronRight className="w-4 h-4 text-[#9A857D]" />
         </button>
 
         <button
           type="button"
           onClick={onBackToStore}
-          className="w-full h-[48px] rounded-2xl bg-[#D96863] hover:bg-[#CA5954] text-white text-[14.5px] font-extrabold transition-colors cursor-pointer"
+          className="w-full h-[46px] rounded-2xl bg-[#FAF4F1] hover:bg-[#F3E7E2] text-[#3B1E14] text-[14px] font-extrabold transition-colors cursor-pointer"
         >
-          Volver a la tienda
+          Volver al inicio
         </button>
       </div>
     </div>

@@ -1,10 +1,18 @@
-import {ChatMessage, FlavorId, GoalId, PackMix, PaymentMethodId} from '../types/kefit';
+import {
+  ChatMessage,
+  FlavorId,
+  GoalId,
+  HydrationIntervalMinutes,
+  PackMix,
+  PaymentMethodId,
+} from '../types/kefit';
 
 export const UNIT_PRICE_SOL = 9;
 export const PACK_TARGET_CUPS = 6;
 export const PACK_PRICE_SOL = 50;
 export const GLASS_VOLUME_ML = 250;
 export const MAX_WATER_GLASSES = 16;
+export const HYDRATION_INTERVAL_OPTIONS: HydrationIntervalMinutes[] = [60, 90, 120];
 
 export interface PackPricing {
   totalCups: number;
@@ -179,6 +187,106 @@ export function syncDailyWaterState(
   };
 }
 
+export interface WaterNotificationContent {
+  title: string;
+  body: string;
+  tag: string;
+}
+
+/**
+ * Generates localized Web Notification title & body tailored to the user's saved health goal
+ * and remaining daily water glasses.
+ */
+export function buildWaterNotificationContent(params: {
+  name: string;
+  goal: GoalId;
+  waterGlasses: number;
+}): WaterNotificationContent {
+  const firstName = getFirstName(params.name);
+  const status = getHydrationStatus(params.waterGlasses, params.goal);
+
+  if (status.goalMet) {
+    const goalSuffix =
+      params.goal === 'muscle'
+        ? 'tu recuperación muscular'
+        : params.goal === 'joints'
+          ? 'tus articulaciones'
+          : 'tu energía y bienestar';
+    return {
+      title: `¡Meta de agua cumplida, ${firstName}!`,
+      body: `Completaste ${status.glasses} vasos (${(status.ml / 1000).toFixed(2)} L) hoy para cuidar ${goalSuffix}.`,
+      tag: 'kefit-water-reminder',
+    };
+  }
+
+  const remainingLabel =
+    status.remainingGlasses === 1
+      ? 'te falta 1 vaso (250 ml)'
+      : `te faltan ${status.remainingGlasses} vasos (${status.remainingGlasses * GLASS_VOLUME_ML} ml)`;
+
+  switch (params.goal) {
+    case 'muscle':
+      return {
+        title: `Hora de hidratarte, ${firstName} · Ganar músculo`,
+        body: `Llevas ${status.glasses}/${status.targetGlasses} vasos: ${remainingLabel} hoy para apoyar tu fuerza y síntesis proteica en Cusco.`,
+        tag: 'kefit-water-reminder',
+      };
+    case 'joints':
+      return {
+        title: `Cuida tus articulaciones, ${firstName}`,
+        body: `Llevas ${status.glasses}/${status.targetGlasses} vasos: ${remainingLabel} hoy para lubricar tus cartílagos junto a tus 10 g de colágeno.`,
+        tag: 'kefit-water-reminder',
+      };
+    case 'fit':
+    default:
+      return {
+        title: `Pausa de agua, ${firstName} · En forma`,
+        body: `Llevas ${status.glasses}/${status.targetGlasses} vasos: ${remainingLabel} hoy para sostener tu saciedad y energía en altura.`,
+        tag: 'kefit-water-reminder',
+      };
+  }
+}
+
+/**
+ * Pure scheduler predicate checking whether a periodic local water notification is due.
+ */
+export function shouldSendHydrationNotification(params: {
+  enabled: boolean;
+  permission: string;
+  waterGlasses: number;
+  goal: GoalId;
+  intervalMinutes: HydrationIntervalMinutes;
+  lastNotifiedAt?: number;
+  nowMs: number;
+}): boolean {
+  if (!params.enabled || params.permission !== 'granted') return false;
+  const status = getHydrationStatus(params.waterGlasses, params.goal);
+  if (status.goalMet) return false;
+  if (!params.lastNotifiedAt) return true;
+  const intervalMs = params.intervalMinutes * 60 * 1000;
+  return params.nowMs - params.lastNotifiedAt >= intervalMs;
+}
+
+export function canAccessCheckout(isAuthenticated: boolean): boolean {
+  return Boolean(isAuthenticated);
+}
+
+export function resolvePostOtpScreen(params: {
+  authMode: 'signup' | 'login';
+  pendingCheckoutAuth: boolean;
+}): '04' | '10' | '14' {
+  if (params.authMode === 'login') {
+    return params.pendingCheckoutAuth ? '14' : '10';
+  }
+  return '04';
+}
+
+export function resolvePostOnboardingScreen(
+  pendingCheckoutAuth: boolean,
+): '10' | '14' {
+  return pendingCheckoutAuth ? '14' : '10';
+}
+
 export function buildGeminiHistoryPayload(
   messages: ChatMessage[],
 ): Array<{role: 'user' | 'model'; text: string}> {
@@ -265,10 +373,14 @@ export function getPaymentQrCaption(method: PaymentMethodId): string {
   }
 }
 
-export function parseKefitState<T extends {hasOnboarded: boolean; screen: string}>(
-  raw: string | null,
-  fallback: T,
-): T {
+export function parseKefitState<
+  T extends {
+    hasOnboarded: boolean;
+    isAuthenticated?: boolean;
+    screen: string;
+    notifications?: object;
+  },
+>(raw: string | null, fallback: T): T {
   if (!raw) return fallback;
   try {
     const parsed = JSON.parse(raw) as Partial<T>;
@@ -276,8 +388,21 @@ export function parseKefitState<T extends {hasOnboarded: boolean; screen: string
     const merged: T = {
       ...fallback,
       ...parsed,
+      ...(fallback.notifications
+        ? {
+            notifications: {
+              ...fallback.notifications,
+              ...(parsed.notifications && typeof parsed.notifications === 'object'
+                ? parsed.notifications
+                : {}),
+            },
+          }
+        : {}),
     };
-    if (merged.hasOnboarded && (!parsed.screen || parsed.screen === '01')) {
+    if (!merged.isAuthenticated && merged.screen === '14') {
+      merged.screen = '13';
+    }
+    if (!parsed.screen) {
       merged.screen = '10';
     }
     return merged;

@@ -13,13 +13,19 @@ import {
 import {KefitCup} from '../components/KefitCup';
 import {BackButton, StepProgressBar} from '../components/ScreenChrome';
 import {AVATAR_COLORS, DISTRICTS, FLAVORS, GOALS, GYMS} from '../data/kefitData';
-import {getFirstName, getInitial, getRecommendedMix} from '../logic/kefitStore';
+import {
+  calculatePackPricing,
+  getFirstName,
+  getInitial,
+  getRecommendedMix,
+} from '../logic/kefitStore';
 import {
   AvatarColorId,
   DistrictId,
   FlavorId,
   GoalId,
   GymId,
+  PackMix,
 } from '../types/kefit';
 
 /* Screen 04: Crea tu usuario (1 de 5) */
@@ -607,6 +613,8 @@ interface Screen09Props {
   goal: GoalId;
   gym: GymId;
   favoriteFlavor: FlavorId;
+  packMix?: PackMix;
+  pendingCheckoutAuth?: boolean;
   district: DistrictId;
   onFinishOnboarding: () => void;
 }
@@ -616,13 +624,17 @@ export const Screen09TodoListo: React.FC<Screen09Props> = ({
   goal,
   gym,
   favoriteFlavor,
+  packMix,
+  pendingCheckoutAuth = false,
   district,
   onFinishOnboarding,
 }) => {
   const firstName = getFirstName(name);
   const goalTitle = GOALS.find((g) => g.id === goal)?.title || 'Ganar músculo';
   const gymTitle = GYMS.find((g) => g.id === gym)?.title || 'Smart Fit';
-  const recommended = getRecommendedMix(favoriteFlavor);
+  const activeMix =
+    pendingCheckoutAuth && packMix ? packMix : getRecommendedMix(favoriteFlavor);
+  const pricing = calculatePackPricing(activeMix);
 
   return (
     <div className="flex-1 bg-white overflow-y-auto kefit-scroll flex flex-col justify-between px-6 pt-8 pb-4">
@@ -639,8 +651,10 @@ export const Screen09TodoListo: React.FC<Screen09Props> = ({
         <h1 className="text-[28px] font-black text-[#3B1E14] text-center leading-tight mb-1.5">
           ¡Listo, {firstName}!
         </h1>
-        <p className="text-[13.5px] text-[#7A635B] text-center max-w-[260px] leading-[1.45] mb-5">
-          Tu primera semana ya está armada. Revisa y empieza cuando quieras.
+        <p className="text-[13.5px] text-[#7A635B] text-center max-w-[270px] leading-[1.45] mb-5">
+          {pendingCheckoutAuth
+            ? 'Tu cuenta y tu pack ya están listos. Solo queda confirmar el pago.'
+            : 'Tu primera semana ya está armada. Revisa y empieza cuando quieras.'}
         </p>
 
         {/* Summary Card */}
@@ -649,8 +663,8 @@ export const Screen09TodoListo: React.FC<Screen09Props> = ({
             <span className="text-[13.5px] font-extrabold text-[#3B1E14]">
               Pack de Recuperación Semanal
             </span>
-            <span className="text-[12.5px] font-extrabold text-[#C8554F]">
-              6 vasitos
+            <span className="text-[12.5px] font-extrabold text-[#C8554F] tabular-nums">
+              {pricing.totalCups} vasitos
             </span>
           </div>
 
@@ -685,10 +699,10 @@ export const Screen09TodoListo: React.FC<Screen09Props> = ({
               </div>
               <div>
                 <p className="text-[10px] font-extrabold tracking-[0.1em] uppercase text-[#9A857D]">
-                  TU PACK RECOMENDADO
+                  {pendingCheckoutAuth ? 'TU PACK ELEGIDO' : 'TU PACK RECOMENDADO'}
                 </p>
-                <p className="text-[13.5px] font-extrabold text-[#3B1E14]">
-                  {recommended.cacao} × Cacao · {recommended.mango} × Mango
+                <p className="text-[13.5px] font-extrabold text-[#3B1E14] tabular-nums">
+                  {activeMix.cacao} × Cacao · {activeMix.mango} × Mango
                 </p>
               </div>
             </div>
@@ -712,7 +726,7 @@ export const Screen09TodoListo: React.FC<Screen09Props> = ({
                 Precio del pack · delivery gratis
               </span>
               <span className="text-[18px] font-black text-[#3B1E14] tabular-nums">
-                S/ 50
+                S/ {pricing.finalTotal}
               </span>
             </div>
           </div>
@@ -727,9 +741,11 @@ export const Screen09TodoListo: React.FC<Screen09Props> = ({
         <button
           type="button"
           onClick={onFinishOnboarding}
-          className="w-full h-[52px] rounded-2xl bg-[#D96863] hover:bg-[#CA5954] active:scale-[0.99] text-white text-[15.5px] font-extrabold shadow-[0_6px_18px_rgba(217,104,99,0.28)] transition-all cursor-pointer"
+          className="w-full h-[52px] rounded-2xl bg-[#D96863] hover:bg-[#CA5954] active:scale-[0.99] text-white text-[15.5px] font-extrabold shadow-[0_6px_18px_rgba(217,104,99,0.28)] transition-all cursor-pointer tabular-nums"
         >
-          Empezar mi semana
+          {pendingCheckoutAuth
+            ? `Ir a pagar S/ ${pricing.finalTotal}`
+            : 'Empezar mi semana'}
         </button>
       </div>
     </div>

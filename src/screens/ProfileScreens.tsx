@@ -1,16 +1,16 @@
 import React, {useState} from 'react';
 import {
   Bell,
-  Box,
   Check,
   ChevronRight,
   CreditCard,
+  Droplets,
   FileText,
+  LogIn,
   LogOut,
   MapPin,
   MessageCircle,
   Pencil,
-  PiggyBank,
   Plus,
   Settings,
   Snowflake,
@@ -25,7 +25,6 @@ import {
   DISTRICTS,
   FLAVORS,
   GOALS,
-  GYMS,
   PAYMENT_METHODS,
 } from '../data/kefitData';
 import {
@@ -33,14 +32,16 @@ import {
   getFirstName,
   getInitial,
   getPaymentDisplayName,
+  HYDRATION_INTERVAL_OPTIONS,
 } from '../logic/kefitStore';
+import {WebNotificationPermissionState} from '../logic/webNotifications';
 import {
   AddressItem,
   AvatarColorId,
   DistrictId,
   FlavorId,
   GoalId,
-  GymId,
+  HydrationIntervalMinutes,
   NotificationSettings,
   PackMix,
   PaymentMethodId,
@@ -49,42 +50,35 @@ import {
 
 /* Screen 16: Perfil */
 interface Screen16Props {
+  isAuthenticated: boolean;
   name: string;
   phone: string;
   avatarColor: AvatarColorId;
   goal: GoalId;
-  gym: GymId;
-  favoriteFlavor: FlavorId;
   packMix: PackMix;
-  consumedCups: boolean[];
   paymentMethod: PaymentMethodId;
-  addresses: AddressItem[];
-  packsReceived: number;
+  lastOrderConfirmed: boolean;
+  onSelectGoal: (goal: GoalId) => void;
+  onStartAuth: () => void;
   onNavigate: (screen: ScreenId) => void;
 }
 
 export const Screen16Perfil: React.FC<Screen16Props> = ({
+  isAuthenticated,
   name,
   phone,
   avatarColor,
   goal,
-  gym,
-  favoriteFlavor,
   packMix,
-  consumedCups,
   paymentMethod,
-  addresses,
-  packsReceived,
+  lastOrderConfirmed,
+  onSelectGoal,
+  onStartAuth,
   onNavigate,
 }) => {
   const firstName = getFirstName(name);
-  const initial = getInitial(name);
-  const goalTitle = GOALS.find((g) => g.id === goal)?.title || 'Ganar músculo';
-  const gymTitle = GYMS.find((g) => g.id === gym)?.title || 'Smart Fit';
-  const favShort = FLAVORS[favoriteFlavor].shortName;
+  const initial = isAuthenticated ? getInitial(name) : 'K';
   const pricing = calculatePackPricing(packMix);
-  const consumedCount = consumedCups.filter(Boolean).length;
-  const defaultAddr = addresses.find((a) => a.isDefault) || addresses[0];
   const methodName = getPaymentDisplayName(paymentMethod);
 
   return (
@@ -95,165 +89,106 @@ export const Screen16Perfil: React.FC<Screen16Props> = ({
           <UserAvatar initial={initial} colorId={avatarColor} size="md" />
           <div className="min-w-0">
             <h1 className="text-[20px] font-black text-[#3B1E14] truncate leading-tight">
-              Hola, {firstName}
+              {isAuthenticated ? `Hola, ${firstName}` : 'Modo invitado'}
             </h1>
-            <p className="text-[12.5px] text-[#7A635B] tabular-nums">+51 {phone}</p>
+            <p className="text-[12.5px] text-[#7A635B] tabular-nums truncate">
+              {isAuthenticated ? `+51 ${phone}` : 'Explora sin registro'}
+            </p>
           </div>
         </div>
-        <span className="px-3 py-1 rounded-full bg-[#FDF0EE] text-[#C8554F] text-[11px] font-extrabold whitespace-nowrap shrink-0">
-          Miembro · Nov 2026
-        </span>
+        {isAuthenticated ? (
+          <span className="px-3 py-1 rounded-full bg-[#FDF0EE] text-[#C8554F] text-[11px] font-extrabold whitespace-nowrap shrink-0">
+            Miembro
+          </span>
+        ) : (
+          <button
+            type="button"
+            onClick={onStartAuth}
+            className="px-3.5 py-2 rounded-full bg-[#D96863] hover:bg-[#CA5954] text-white text-[12px] font-extrabold whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+          >
+            Entrar
+          </button>
+        )}
       </div>
 
-      {/* 3 preference pills */}
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="px-3 py-1 rounded-full bg-[#FDF0EE] text-[#C8554F] text-[11.5px] font-extrabold">
-          {goalTitle}
-        </span>
-        <span className="px-3 py-1 rounded-full bg-white border border-[#EBE2DE] text-[#6E564E] text-[11.5px] font-bold">
-          {gymTitle}
-        </span>
-        <span className="px-3 py-1 rounded-full bg-[#FEF4E1] text-[#A86408] text-[11.5px] font-extrabold">
-          Fav: {favShort}
-        </span>
+      {/* Editable Goal Selector */}
+      <div className="rounded-3xl bg-white border border-[#EFE7E4] p-4 space-y-2.5">
+        <p className="text-[11px] font-extrabold tracking-[0.12em] uppercase text-[#C8554F]">
+          TU META DE SALUD
+        </p>
+        <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Tu meta de salud">
+          {GOALS.map((g) => {
+            const active = goal === g.id;
+            return (
+              <button
+                key={g.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => onSelectGoal(g.id)}
+                className={`px-3 py-1.5 rounded-full text-[11.5px] font-extrabold transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-[#D96863] text-white'
+                    : 'bg-[#FAF4F1] text-[#6E564E] hover:bg-[#F3E7E2]'
+                }`}
+              >
+                {g.title}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      {/* Active Pack Card */}
-      <div className="rounded-3xl bg-white border border-[#EFE7E4] p-4 space-y-3">
-        <div className="flex items-start justify-between gap-2">
+      {/* Compact Pack Summary */}
+      {isAuthenticated || lastOrderConfirmed ? (
+        <div className="rounded-3xl bg-white border border-[#EFE7E4] p-4 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[14.5px] font-black text-[#3B1E14]">
+              Pack semanal · S/ {pricing.finalTotal}
+            </p>
+            <span className="px-2.5 py-0.5 rounded-full bg-[#FDF0EE] text-[#C8554F] text-[11px] font-extrabold">
+              Activa
+            </span>
+          </div>
+          <p className="text-[12px] text-[#7A635B] tabular-nums">
+            {packMix.cacao} cacao + {packMix.mango} mango · lunes 8:00 – 11:00 a. m. · {methodName}
+          </p>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => onNavigate('13')}
+          className="w-full rounded-3xl bg-[#FDF0EE] border border-[#F3C5C1] p-4 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[#FBE7E4] transition-colors"
+        >
           <div>
-            <p className="text-[15px] font-black text-[#3B1E14]">
-              Pack de Recuperación Semanal
+            <p className="text-[14.5px] font-black text-[#3B1E14]">
+              Tu pack · S/ {pricing.finalTotal}
             </p>
-            <p className="text-[12px] text-[#7A635B] mt-0.5 tabular-nums">
-              {packMix.cacao} × Cacao · {packMix.mango} × Mango · delivery gratis
+            <p className="text-[12px] text-[#6E564E] mt-0.5">
+              {pricing.totalCups} vasitos · regístrate solo al pedir
             </p>
           </div>
-          <span className="px-2.5 py-0.5 rounded-full bg-[#FDF0EE] text-[#C8554F] text-[11px] font-extrabold shrink-0">
-            Activa
-          </span>
-        </div>
-
-        <div className="rounded-2xl bg-[#FDF0EE] px-3.5 py-2.5 flex items-center gap-2.5 text-[12px] font-extrabold text-[#3B1E14]">
-          <Truck className="w-4 h-4 text-[#C8554F] shrink-0" />
-          <span>Próxima entrega: lunes 16 de noviembre · 8:00 – 11:00 a. m.</span>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => onNavigate('19')}
-          className="w-full pt-2 border-t border-[#F5EEEC] flex items-center justify-between gap-3 text-left cursor-pointer group"
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            <PaymentBadge method={paymentMethod} size="sm" />
-            <div className="min-w-0">
-              <p className="text-[13.5px] font-extrabold text-[#3B1E14]">
-                Pagas con {methodName}
-              </p>
-              <p className="text-[11.5px] text-[#7A635B] truncate">
-                Método predeterminado · tócalo para cambiarlo
-              </p>
-            </div>
-          </div>
-          <ChevronRight className="w-4 h-4 text-[#9A857D] group-hover:translate-x-0.5 transition-transform shrink-0" />
-        </button>
-      </div>
-
-      {/* 3 Stat Tiles */}
-      <div className="grid grid-cols-3 gap-2.5">
-        <div className="rounded-2xl bg-white border border-[#EFE7E4] p-3 text-center">
-          <div className="w-8 h-8 rounded-full bg-[#FDF0EE] text-[#C8554F] flex items-center justify-center mx-auto mb-1.5">
-            <Box className="w-4 h-4" />
-          </div>
-          <p className="text-[18px] font-black text-[#3B1E14] tabular-nums leading-tight">
-            {packsReceived}
-          </p>
-          <p className="text-[11px] text-[#7A635B] mt-0.5">Pack recibido</p>
-        </div>
-
-        <div className="rounded-2xl bg-white border border-[#EFE7E4] p-3 text-center">
-          <div className="w-8 h-8 rounded-full bg-[#FDF0EE] text-[#C8554F] flex items-center justify-center mx-auto mb-1.5">
-            <Check className="w-4 h-4" />
-          </div>
-          <p className="text-[18px] font-black text-[#3B1E14] tabular-nums leading-tight">
-            {consumedCount}/6
-          </p>
-          <p className="text-[11px] text-[#7A635B] mt-0.5">Vasitos</p>
-        </div>
-
-        <div className="rounded-2xl bg-white border border-[#EFE7E4] p-3 text-center">
-          <div className="w-8 h-8 rounded-full bg-[#FEF4E1] text-[#A86408] flex items-center justify-center mx-auto mb-1.5">
-            <PiggyBank className="w-4 h-4" />
-          </div>
-          <p className="text-[18px] font-black text-[#3B1E14] tabular-nums leading-tight">
-            S/ {pricing.savings}
-          </p>
-          <p className="text-[11px] text-[#7A635B] mt-0.5">Ahorro semanal</p>
-        </div>
-      </div>
-
-      {/* Default Address Card */}
-      {defaultAddr && (
-        <button
-          type="button"
-          onClick={() => onNavigate('18')}
-          className="w-full text-left rounded-2xl bg-white border border-[#EFE7E4] px-4 py-3 flex items-center justify-between gap-2 hover:border-[#DFCECA] transition-colors cursor-pointer"
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-[#FEF4E1] text-[#A86408] flex items-center justify-center shrink-0">
-              <MapPin className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-[13.5px] font-extrabold text-[#3B1E14]">
-                {defaultAddr.label} · {defaultAddr.district}
-              </p>
-              <p className="text-[11.5px] text-[#7A635B] truncate">
-                {defaultAddr.street} · {defaultAddr.reference}
-              </p>
-            </div>
-          </div>
-          <span className="px-2.5 py-1 rounded-full border border-[#EBE2DE] text-[#6E564E] text-[10.5px] font-extrabold whitespace-nowrap shrink-0">
-            Lunes a. m.
-          </span>
+          <ChevronRight className="w-4 h-4 text-[#C8554F] shrink-0" />
         </button>
       )}
 
-      {/* Menu Links */}
+      {/* Essential Menu Links */}
       <div className="rounded-3xl bg-white border border-[#EFE7E4] divide-y divide-[#F5EEEC] overflow-hidden">
         <button
           type="button"
-          onClick={() => onNavigate('17')}
+          onClick={() => onNavigate('20')}
           className="w-full text-left px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-[#FAF6F4] transition-colors cursor-pointer"
         >
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[#FDF0EE] text-[#C8554F] flex items-center justify-center shrink-0">
-              <Pencil className="w-4 h-4" />
-            </div>
-            <div>
-              <p className="text-[14px] font-extrabold text-[#3B1E14]">Editar perfil</p>
-              <p className="text-[11.5px] text-[#7A635B]">
-                Nombre, color y preferencias
-              </p>
-            </div>
-          </div>
-          <ChevronRight className="w-4 h-4 text-[#9A857D]" />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigate('18')}
-          className="w-full text-left px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-[#FAF6F4] transition-colors cursor-pointer"
-        >
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[#FDF0EE] text-[#C8554F] flex items-center justify-center shrink-0">
-              <MapPin className="w-4 h-4" />
+            <div className="w-9 h-9 rounded-xl bg-[#FEF4E1] text-[#A86408] flex items-center justify-center shrink-0">
+              <Sparkles className="w-4 h-4" />
             </div>
             <div>
               <p className="text-[14px] font-extrabold text-[#3B1E14]">
-                Direcciones de entrega
+                Coach de Salud y agua
               </p>
               <p className="text-[11.5px] text-[#7A635B]">
-                Casa, gimnasio o una nueva
+                Metas de agua, recordatorios y chat
               </p>
             </div>
           </div>
@@ -274,33 +209,58 @@ export const Screen16Perfil: React.FC<Screen16Props> = ({
                 Ajustes y pago
               </p>
               <p className="text-[11.5px] text-[#7A635B]">
-                Notificaciones y método preferido
+                Avisos y método ({methodName})
               </p>
             </div>
           </div>
           <ChevronRight className="w-4 h-4 text-[#9A857D]" />
         </button>
 
-        <button
-          type="button"
-          onClick={() => onNavigate('20')}
-          className="w-full text-left px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-[#FAF6F4] transition-colors cursor-pointer"
-        >
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[#FEF4E1] text-[#A86408] flex items-center justify-center shrink-0">
-              <Sparkles className="w-4 h-4" />
-            </div>
-            <div>
-              <p className="text-[14px] font-extrabold text-[#3B1E14]">
-                Coach de Salud e hidratación
-              </p>
-              <p className="text-[11.5px] text-[#7A635B]">
-                Metas de agua, consejos y chat
-              </p>
-            </div>
-          </div>
-          <ChevronRight className="w-4 h-4 text-[#9A857D]" />
-        </button>
+        {isAuthenticated && (
+          <>
+            <button
+              type="button"
+              onClick={() => onNavigate('18')}
+              className="w-full text-left px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-[#FAF6F4] transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-[#FDF0EE] text-[#C8554F] flex items-center justify-center shrink-0">
+                  <MapPin className="w-4 h-4" />
+                </div>
+                <div>
+                  <p className="text-[14px] font-extrabold text-[#3B1E14]">
+                    Direcciones de entrega
+                  </p>
+                  <p className="text-[11.5px] text-[#7A635B]">
+                    Casa, gimnasio o nueva dirección
+                  </p>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-[#9A857D]" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigate('17')}
+              className="w-full text-left px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-[#FAF6F4] transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-[#FDF0EE] text-[#C8554F] flex items-center justify-center shrink-0">
+                  <Pencil className="w-4 h-4" />
+                </div>
+                <div>
+                  <p className="text-[14px] font-extrabold text-[#3B1E14]">
+                    Editar perfil
+                  </p>
+                  <p className="text-[11.5px] text-[#7A635B]">
+                    Nombre, color y preferencias
+                  </p>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-[#9A857D]" />
+            </button>
+          </>
+        )}
 
         <PWAInstallButton variant="row" />
       </div>
@@ -690,31 +650,50 @@ export const Screen18Direcciones: React.FC<Screen18Props> = ({
 };
 
 /* Screen 19: Ajustes y pago */
+type BasicNotificationKey = 'mondayReminder' | 'freshnessAlert' | 'whatsappPromos';
+
 interface Screen19Props {
+  isAuthenticated: boolean;
+  goal: GoalId;
   notifications: NotificationSettings;
   paymentMethod: PaymentMethodId;
-  onToggleNotification: (key: keyof NotificationSettings) => void;
+  notificationPermission: WebNotificationPermissionState;
+  notificationFeedback: string | null;
+  onToggleNotification: (key: BasicNotificationKey) => void;
+  onToggleHydrationReminder: () => void;
+  onChangeHydrationInterval: (minutes: HydrationIntervalMinutes) => void;
+  onSendTestWaterNotification: () => void;
   onSelectPayment: (method: PaymentMethodId) => void;
   onBack: () => void;
   onOpenWhatsapp: () => void;
   onOpenTerms: () => void;
+  onStartAuth: () => void;
   onLogout: () => void;
 }
 
 export const Screen19AjustesPago: React.FC<Screen19Props> = ({
+  isAuthenticated,
+  goal,
   notifications,
   paymentMethod,
+  notificationPermission,
+  notificationFeedback,
   onToggleNotification,
+  onToggleHydrationReminder,
+  onChangeHydrationInterval,
+  onSendTestWaterNotification,
   onSelectPayment,
   onBack,
   onOpenWhatsapp,
   onOpenTerms,
+  onStartAuth,
   onLogout,
 }) => {
   const methodName = getPaymentDisplayName(paymentMethod);
+  const goalTitle = GOALS.find((g) => g.id === goal)?.title || 'Ganar músculo';
 
   const toggleRows: Array<{
-    key: keyof NotificationSettings;
+    key: BasicNotificationKey;
     title: string;
     subtitle: string;
     icon: React.ComponentType<{className?: string}>;
@@ -756,6 +735,85 @@ export const Screen19AjustesPago: React.FC<Screen19Props> = ({
         </div>
 
         <div className="rounded-3xl bg-white border border-[#EFE7E4] divide-y divide-[#F5EEEC]">
+          {/* Local Water Reminder via Web Notification API */}
+          <div className="px-4 py-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-[#FEF4E1] text-[#A86408] flex items-center justify-center shrink-0">
+                  <Droplets className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[14px] font-extrabold text-[#3B1E14]">
+                    Recordatorio de agua
+                  </p>
+                  <p className="text-[11.5px] text-[#7A635B] leading-[1.35] mt-0.5">
+                    {notificationPermission === 'denied'
+                      ? 'Permiso bloqueado en los ajustes del navegador.'
+                      : `Según tu meta ${goalTitle} · cada ${notifications.hydrationIntervalMinutes} min`}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={notifications.hydrationReminder}
+                aria-label="Recordatorio de agua"
+                onClick={onToggleHydrationReminder}
+                disabled={notificationPermission === 'unsupported'}
+                className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 cursor-pointer disabled:opacity-40 ${
+                  notifications.hydrationReminder ? 'bg-[#D96863]' : 'bg-[#E5DCD8]'
+                }`}
+              >
+                <span
+                  className={`block w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                    notifications.hydrationReminder ? 'translate-x-5' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+
+            {notifications.hydrationReminder && (
+              <div className="pl-12 flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-1.5">
+                  {HYDRATION_INTERVAL_OPTIONS.map((mins) => {
+                    const selected = notifications.hydrationIntervalMinutes === mins;
+                    return (
+                      <button
+                        key={mins}
+                        type="button"
+                        onClick={() => onChangeHydrationInterval(mins)}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold transition-colors cursor-pointer tabular-nums ${
+                          selected
+                            ? 'bg-[#D96863] text-white'
+                            : 'bg-[#FAF4F1] text-[#6E564E] hover:bg-[#F3E7E2]'
+                        }`}
+                      >
+                        {mins} min
+                      </button>
+                    );
+                  })}
+                </div>
+                <button
+                  type="button"
+                  onClick={onSendTestWaterNotification}
+                  className="px-2.5 py-1 rounded-full bg-[#FDF0EE] hover:bg-[#FBE2DF] text-[#C8554F] text-[11px] font-extrabold cursor-pointer transition-colors"
+                >
+                  Probar aviso
+                </button>
+              </div>
+            )}
+
+            {notificationFeedback && (
+              <p
+                role="status"
+                className="text-[11px] font-bold text-[#9A600D] bg-[#FEF4E1] rounded-xl px-3 py-1.5"
+              >
+                {notificationFeedback}
+              </p>
+            )}
+          </div>
+
           {toggleRows.map((row) => {
             const Icon = row.icon;
             const enabled = notifications[row.key];
@@ -909,15 +967,26 @@ export const Screen19AjustesPago: React.FC<Screen19Props> = ({
         <PWAInstallButton variant="row" />
       </div>
 
-      {/* Sign out */}
-      <button
-        type="button"
-        onClick={onLogout}
-        className="w-full rounded-2xl bg-white border border-[#EFE7E4] hover:bg-[#FDF0EE]/60 px-4 py-3.5 flex items-center justify-center gap-2 text-[13.5px] font-extrabold text-[#C8554F] transition-colors cursor-pointer"
-      >
-        <LogOut className="w-4 h-4" />
-        <span>Cerrar sesión</span>
-      </button>
+      {/* Sign out / Auth CTA */}
+      {isAuthenticated ? (
+        <button
+          type="button"
+          onClick={onLogout}
+          className="w-full rounded-2xl bg-white border border-[#EFE7E4] hover:bg-[#FDF0EE]/60 px-4 py-3.5 flex items-center justify-center gap-2 text-[13.5px] font-extrabold text-[#C8554F] transition-colors cursor-pointer"
+        >
+          <LogOut className="w-4 h-4" />
+          <span>Cerrar sesión</span>
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={onStartAuth}
+          className="w-full rounded-2xl bg-[#D96863] hover:bg-[#CA5954] px-4 py-3.5 flex items-center justify-center gap-2 text-[13.5px] font-extrabold text-white transition-colors cursor-pointer"
+        >
+          <LogIn className="w-4 h-4" />
+          <span>Crear cuenta / Iniciar sesión</span>
+        </button>
+      )}
     </div>
   );
 };

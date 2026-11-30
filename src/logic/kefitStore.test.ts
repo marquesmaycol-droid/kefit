@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildGeminiHistoryPayload,
+  buildWaterNotificationContent,
   calculatePackPricing,
+  canAccessCheckout,
   formatPeruvianPhone,
   getDailyWaterTarget,
   getFirstName,
@@ -10,6 +12,9 @@ import {
   getInitial,
   getRecommendedMix,
   parseKefitState,
+  resolvePostOnboardingScreen,
+  resolvePostOtpScreen,
+  shouldSendHydrationNotification,
   syncDailyWaterState,
   updatePackFlavorCount,
   updateWaterGlasses,
@@ -66,17 +71,34 @@ test('getFirstName and getInitial handle whitespace and empty strings', () => {
   assert.equal(getInitial(''), 'K');
 });
 
-test('parseKefitState safely parses saved state and ignores corrupt JSON', () => {
-  const fallback = {hasOnboarded: false, screen: '01', name: 'Valeria'};
+test('parseKefitState safely parses saved state, merges notifications, and ignores corrupt JSON', () => {
+  const fallback = {
+    hasOnboarded: false,
+    screen: '01',
+    name: 'Valeria',
+    notifications: {
+      mondayReminder: true,
+      hydrationReminder: false,
+      hydrationIntervalMinutes: 90,
+    },
+  };
   assert.deepEqual(parseKefitState(null, fallback), fallback);
   assert.deepEqual(parseKefitState('{bad json', fallback), fallback);
   const restored = parseKefitState(
-    JSON.stringify({hasOnboarded: true, screen: '13', name: 'Mateo'}),
+    JSON.stringify({
+      hasOnboarded: true,
+      screen: '13',
+      name: 'Mateo',
+      notifications: {mondayReminder: false},
+    }),
     fallback,
   );
   assert.equal(restored.hasOnboarded, true);
   assert.equal(restored.screen, '13');
   assert.equal(restored.name, 'Mateo');
+  assert.equal(restored.notifications.mondayReminder, false);
+  assert.equal(restored.notifications.hydrationReminder, false);
+  assert.equal(restored.notifications.hydrationIntervalMinutes, 90);
 });
 
 test('getDailyWaterTarget and getHydrationStatus calculate goal-adjusted water targets', () => {
@@ -129,4 +151,125 @@ test('buildGeminiHistoryPayload guarantees user-first alternating turns', () => 
     {role: 'user', text: '¿Cuánta agua?'},
     {role: 'model', text: '10 vasos hoy.'},
   ]);
+});
+
+test('buildWaterNotificationContent customizes notification copy per saved goal and remaining glasses', () => {
+  const muscle = buildWaterNotificationContent({
+    name: 'Valeria Quispe',
+    goal: 'muscle',
+    waterGlasses: 4,
+  });
+  assert.match(muscle.title, /Ganar músculo/);
+  assert.match(muscle.body, /4\/10 vasos/);
+  assert.match(muscle.body, /te faltan 6 vasos/);
+
+  const joints = buildWaterNotificationContent({
+    name: 'Mateo',
+    goal: 'joints',
+    waterGlasses: 8,
+  });
+  assert.match(joints.title, /articulaciones/);
+  assert.match(joints.body, /8\/9 vasos/);
+  assert.match(joints.body, /1 vaso \(250 ml\)/);
+  assert.match(joints.body, /colágeno/);
+
+  const completed = buildWaterNotificationContent({
+    name: 'Lucía',
+    goal: 'fit',
+    waterGlasses: 8,
+  });
+  assert.match(completed.title, /Meta de agua cumplida/);
+  assert.match(completed.body, /8 vasos/);
+});
+
+test('shouldSendHydrationNotification respects enabled, permission, goal completion, and interval', () => {
+  const baseNow = 1_700_000_000_000;
+  assert.equal(
+    shouldSendHydrationNotification({
+      enabled: false,
+      permission: 'granted',
+      waterGlasses: 4,
+      goal: 'muscle',
+      intervalMinutes: 90,
+      nowMs: baseNow,
+    }),
+    false,
+  );
+  assert.equal(
+    shouldSendHydrationNotification({
+      enabled: true,
+      permission: 'denied',
+      waterGlasses: 4,
+      goal: 'muscle',
+      intervalMinutes: 90,
+      nowMs: baseNow,
+    }),
+    false,
+  );
+  assert.equal(
+    shouldSendHydrationNotification({
+      enabled: true,
+      permission: 'granted',
+      waterGlasses: 10,
+      goal: 'muscle',
+      intervalMinutes: 90,
+      nowMs: baseNow,
+    }),
+    false,
+  );
+  assert.equal(
+    shouldSendHydrationNotification({
+      enabled: true,
+      permission: 'granted',
+      waterGlasses: 4,
+      goal: 'muscle',
+      intervalMinutes: 90,
+      lastNotifiedAt: baseNow - 30 * 60 * 1000,
+      nowMs: baseNow,
+    }),
+    false,
+  );
+  assert.equal(
+    shouldSendHydrationNotification({
+      enabled: true,
+      permission: 'granted',
+      waterGlasses: 4,
+      goal: 'muscle',
+      intervalMinutes: 90,
+      lastNotifiedAt: baseNow - 91 * 60 * 1000,
+      nowMs: baseNow,
+    }),
+    true,
+  );
+});
+
+test('checkout auth gate allows guest browsing and triggers registration only for checkout', () => {
+  assert.equal(canAccessCheckout(false), false);
+  assert.equal(canAccessCheckout(true), true);
+
+  assert.equal(
+    resolvePostOtpScreen({authMode: 'login', pendingCheckoutAuth: true}),
+    '14',
+  );
+  assert.equal(
+    resolvePostOtpScreen({authMode: 'login', pendingCheckoutAuth: false}),
+    '10',
+  );
+  assert.equal(
+    resolvePostOtpScreen({authMode: 'signup', pendingCheckoutAuth: true}),
+    '04',
+  );
+  assert.equal(resolvePostOnboardingScreen(true), '14');
+  assert.equal(resolvePostOnboardingScreen(false), '10');
+
+  const fallback = {
+    hasOnboarded: true,
+    isAuthenticated: false,
+    screen: '10',
+  };
+  const guarded = parseKefitState(
+    JSON.stringify({hasOnboarded: true, isAuthenticated: false, screen: '14'}),
+    fallback,
+  );
+  assert.equal(guarded.screen, '13');
 });

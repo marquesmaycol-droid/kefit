@@ -43,10 +43,15 @@ export interface AddressItem {
   isDefault: boolean;
 }
 
+export type HydrationIntervalMinutes = 60 | 90 | 120;
+
 export interface NotificationSettings {
   mondayReminder: boolean;
   freshnessAlert: boolean;
   whatsappPromos: boolean;
+  hydrationReminder: boolean;
+  hydrationIntervalMinutes: HydrationIntervalMinutes;
+  lastHydrationNotifiedAt?: number;
 }
 
 export interface PackMix {
@@ -56,6 +61,8 @@ export interface PackMix {
 
 export interface KefitAppState {
   hasOnboarded: boolean;
+  isAuthenticated: boolean;
+  pendingCheckoutAuth: boolean;
   screen: ScreenId;
   previousScreen: ScreenId;
   authMode: 'signup' | 'login';

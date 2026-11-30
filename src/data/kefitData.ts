@@ -378,9 +378,11 @@ export const GOAL_HEALTH_INSIGHTS: Record<GoalId, HealthInsightCard[]> = {
 };
 
 export const INITIAL_STATE: KefitAppState = {
-  hasOnboarded: false,
-  screen: '01',
-  previousScreen: '01',
+  hasOnboarded: true,
+  isAuthenticated: false,
+  pendingCheckoutAuth: false,
+  screen: '10',
+  previousScreen: '10',
   authMode: 'signup',
   phone: '984 512 907',
   acceptedTerms: true,
@@ -392,7 +394,7 @@ export const INITIAL_STATE: KefitAppState = {
   favoriteFlavor: 'cacao',
   selectedProductId: 'cacao',
   packMix: {cacao: 4, mango: 2} satisfies PackMix,
-  consumedCups: [true, true, false, false, false, false],
+  consumedCups: [false, false, false, false, false, false],
   paymentMethod: 'yape',
   addresses: [
     {
@@ -416,9 +418,11 @@ export const INITIAL_STATE: KefitAppState = {
     mondayReminder: true,
     freshnessAlert: true,
     whatsappPromos: false,
+    hydrationReminder: false,
+    hydrationIntervalMinutes: 90,
   },
-  showWelcomeToast: true,
-  packsReceived: 1,
+  showWelcomeToast: false,
+  packsReceived: 0,
   lastOrderConfirmed: false,
   waterGlasses: 4,
   waterDate: '',

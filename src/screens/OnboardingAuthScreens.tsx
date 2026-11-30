@@ -6,14 +6,22 @@ import {formatPeruvianPhone, validateOtp, validatePeruvianPhone} from '../logic/
 import {ScreenId} from '../types/kefit';
 
 interface Screen01Props {
+  pendingCheckoutAuth?: boolean;
+  packCups?: number;
+  packTotalSol?: number;
   onStartSignup: () => void;
   onStartLogin: () => void;
+  onBrowseAsGuest: () => void;
   onOpenTerms: () => void;
 }
 
 export const Screen01Bienvenida: React.FC<Screen01Props> = ({
+  pendingCheckoutAuth = false,
+  packCups = 6,
+  packTotalSol = 50,
   onStartSignup,
   onStartLogin,
+  onBrowseAsGuest,
   onOpenTerms,
 }) => {
   return (
@@ -44,9 +52,17 @@ export const Screen01Bienvenida: React.FC<Screen01Props> = ({
       </header>
 
       {/* Center Hero */}
-      <div className="relative z-10 flex flex-col items-center text-center my-auto py-4">
+      <div className="relative z-10 flex flex-col items-center text-center my-auto py-3">
+        {pendingCheckoutAuth && (
+          <div className="w-full rounded-2xl bg-[#FDF0EE] border border-[#F3C5C1] px-3.5 py-2.5 mb-4 text-center">
+            <p className="text-[12.5px] font-extrabold text-[#C8554F]">
+              Pack listo · {packCups} vasitos · S/ {packTotalSol}
+            </p>
+          </div>
+        )}
+
         {/* Two tilted cups */}
-        <div className="relative flex items-center justify-center w-56 h-36 mb-4">
+        <div className="relative flex items-center justify-center w-56 h-34 mb-3">
           <div className="absolute inset-0 rounded-full bg-[#FAF6F4]/70 scale-90" />
           <div className="relative -rotate-6 -mr-1">
             <KefitCup variant="mango" size="lg" />
@@ -56,30 +72,30 @@ export const Screen01Bienvenida: React.FC<Screen01Props> = ({
           </div>
         </div>
 
-        <h1 className="text-[27px] leading-[1.15] font-black text-[#3B1E14] max-w-[260px] mb-3">
-          El postre que
-          <br />
-          entrena contigo
+        <h1 className="text-[26px] leading-[1.15] font-black text-[#3B1E14] max-w-[260px] mb-2">
+          {pendingCheckoutAuth ? 'Confirma tu pedido' : 'El postre que entrena contigo'}
         </h1>
 
-        <p className="text-[14px] leading-[1.55] text-[#7A635B] max-w-[300px] mb-5">
-          Pudín simbiótico funcional con dosis activas reales. Producción dominical,
-          entrega del lunes.
+        <p className="text-[13.5px] leading-[1.45] text-[#7A635B] max-w-[280px] mb-4">
+          {pendingCheckoutAuth
+            ? 'Ingresa tu celular para coordinar tu entrega en Cusco.'
+            : 'Pudín funcional con entrega fresca cada lunes.'}
         </p>
 
-        {/* 3 Nutritional Chips */}
-        <div className="flex flex-wrap items-center justify-center gap-2">
-          <span className="px-3 py-1.5 rounded-full bg-[#FDF0EE] text-[#C8554F] text-[12px] font-extrabold">
-            16 g proteína
-          </span>
-          <span className="px-3 py-1.5 rounded-full bg-[#FEF4E1] text-[#9A600D] text-[12px] font-extrabold">
-            0 g azúcar
-          </span>
-          <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#FDF0EE] text-[#C8554F] text-[12px] font-extrabold">
-            <Snowflake className="w-3.5 h-3.5" />
-            Fresco 7 días
-          </span>
-        </div>
+        {!pendingCheckoutAuth && (
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <span className="px-3 py-1.5 rounded-full bg-[#FDF0EE] text-[#C8554F] text-[12px] font-extrabold">
+              16 g proteína
+            </span>
+            <span className="px-3 py-1.5 rounded-full bg-[#FEF4E1] text-[#9A600D] text-[12px] font-extrabold">
+              0 g azúcar
+            </span>
+            <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#FDF0EE] text-[#C8554F] text-[12px] font-extrabold">
+              <Snowflake className="w-3.5 h-3.5" />
+              Fresco 7 días
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Bottom CTAs */}
@@ -87,20 +103,28 @@ export const Screen01Bienvenida: React.FC<Screen01Props> = ({
         <button
           type="button"
           onClick={onStartSignup}
-          className="w-full h-[52px] rounded-2xl bg-[#D96863] hover:bg-[#CA5954] active:scale-[0.99] text-white text-[15.5px] font-extrabold shadow-[0_6px_18px_rgba(217,104,99,0.28)] transition-all cursor-pointer"
+          className="w-full h-[50px] rounded-2xl bg-[#D96863] hover:bg-[#CA5954] active:scale-[0.99] text-white text-[15px] font-extrabold shadow-[0_6px_18px_rgba(217,104,99,0.28)] transition-all cursor-pointer"
         >
-          Crear mi cuenta
+          {pendingCheckoutAuth ? 'Registrarme y confirmar pedido' : 'Crear mi cuenta'}
         </button>
 
         <button
           type="button"
           onClick={onStartLogin}
-          className="w-full h-[52px] rounded-2xl bg-white hover:bg-[#FFF9F8] border border-[#ECE2DE] text-[#3B1E14] text-[14.5px] font-extrabold transition-colors cursor-pointer"
+          className="w-full h-[48px] rounded-2xl bg-white hover:bg-[#FFF9F8] border border-[#ECE2DE] text-[#3B1E14] text-[14px] font-extrabold transition-colors cursor-pointer"
         >
           Ya tengo cuenta · Iniciar sesión
         </button>
 
-        <p className="text-center text-[11px] leading-[1.45] text-[#9A857D] pt-1 px-4">
+        <button
+          type="button"
+          onClick={onBrowseAsGuest}
+          className="w-full py-2 text-[12.5px] font-extrabold text-[#7A635B] hover:text-[#3B1E14] cursor-pointer transition-colors"
+        >
+          Seguir explorando sin registrarme
+        </button>
+
+        <p className="text-center text-[11px] leading-[1.45] text-[#9A857D] px-4">
           Al continuar aceptas los{' '}
           <button
             type="button"
@@ -118,8 +142,10 @@ export const Screen01Bienvenida: React.FC<Screen01Props> = ({
 
 interface Screen02Props {
   authMode: 'signup' | 'login';
+  pendingCheckoutAuth?: boolean;
   phone: string;
   acceptedTerms: boolean;
+  onChangeAuthMode?: (mode: 'signup' | 'login') => void;
   onChangePhone: (value: string) => void;
   onToggleTerms: () => void;
   onBack: () => void;
@@ -128,8 +154,10 @@ interface Screen02Props {
 
 export const Screen02CrearCuenta: React.FC<Screen02Props> = ({
   authMode,
+  pendingCheckoutAuth = false,
   phone,
   acceptedTerms,
+  onChangeAuthMode,
   onChangePhone,
   onToggleTerms,
   onBack,
@@ -154,13 +182,28 @@ export const Screen02CrearCuenta: React.FC<Screen02Props> = ({
   return (
     <div className="flex-1 bg-white overflow-y-auto kefit-scroll flex flex-col justify-between px-6 pt-5 pb-4">
       <div>
-        <BackButton onClick={onBack} label="Volver a bienvenida" />
+        <div className="flex items-center justify-between gap-2">
+          <BackButton onClick={onBack} label="Volver" />
+          {onChangeAuthMode && (
+            <button
+              type="button"
+              onClick={() =>
+                onChangeAuthMode(authMode === 'login' ? 'signup' : 'login')
+              }
+              className="px-3 py-1.5 rounded-full bg-[#FDF0EE] hover:bg-[#FBE2DF] text-[#C8554F] text-[11.5px] font-extrabold cursor-pointer transition-colors"
+            >
+              {authMode === 'login' ? 'Soy nuevo · Registrarme' : 'Ya tengo cuenta'}
+            </button>
+          )}
+        </div>
 
         <h1 className="text-[28px] font-black text-[#3B1E14] mt-5 mb-1.5 leading-tight">
           {authMode === 'login' ? 'Inicia sesión' : 'Crea tu cuenta'}
         </h1>
         <p className="text-[14px] text-[#7A635B] mb-6">
-          Registro sin clave: solo tu celular y listo.
+          {pendingCheckoutAuth
+            ? 'Solo te pedimos tu celular para confirmar tu pack semanal.'
+            : 'Registro sin clave: solo tu celular y listo.'}
         </p>
 
         {/* Phone field */}
@@ -215,14 +258,13 @@ export const Screen02CrearCuenta: React.FC<Screen02Props> = ({
           </span>
         </button>
 
-        {/* WhatsApp notice card */}
-        <div className="rounded-2xl border border-[#EFE7E4] bg-white p-4 flex items-start gap-3.5">
-          <div className="w-9 h-9 rounded-xl bg-[#FDF0EE] text-[#C8554F] flex items-center justify-center shrink-0">
-            <MessageCircle className="w-[18px] h-[18px]" />
+        {/* WhatsApp notice */}
+        <div className="rounded-2xl border border-[#EFE7E4] bg-white px-4 py-3 flex items-center gap-3">
+          <div className="w-8 h-8 rounded-xl bg-[#FDF0EE] text-[#C8554F] flex items-center justify-center shrink-0">
+            <MessageCircle className="w-4 h-4" />
           </div>
-          <p className="text-[12.5px] leading-[1.48] text-[#7A635B]">
-            Con este número también coordinamos tu entrega por WhatsApp y te avisamos
-            cuando la camioneta esté en camino.
+          <p className="text-[12px] text-[#7A635B]">
+            Coordinamos tu entrega por WhatsApp con este número.
           </p>
         </div>
 
@@ -242,9 +284,6 @@ export const Screen02CrearCuenta: React.FC<Screen02Props> = ({
         >
           Enviar código
         </button>
-        <p className="text-center text-[11.5px] text-[#9A857D] mt-2.5">
-          Sin claves que olvidar: entras con un código de un solo uso.
-        </p>
       </div>
     </div>
   );

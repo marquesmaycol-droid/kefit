@@ -1,6 +1,8 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {
   AlertCircle,
+  Bell,
+  BellOff,
   Droplets,
   Lightbulb,
   Loader2,
@@ -18,8 +20,16 @@ import {
   getDailyWaterTarget,
   getFirstName,
   getHydrationStatus,
+  HYDRATION_INTERVAL_OPTIONS,
 } from '../logic/kefitStore';
-import {ChatMessage, FlavorId, GoalId, GymId} from '../types/kefit';
+import {WebNotificationPermissionState} from '../logic/webNotifications';
+import {
+  ChatMessage,
+  FlavorId,
+  GoalId,
+  GymId,
+  HydrationIntervalMinutes,
+} from '../types/kefit';
 
 interface Screen20Props {
   name: string;
@@ -29,17 +39,23 @@ interface Screen20Props {
   waterGlasses: number;
   consumedCups: boolean[];
   chatHistory: ChatMessage[];
+  hydrationReminderEnabled: boolean;
+  hydrationIntervalMinutes: HydrationIntervalMinutes;
+  notificationPermission: WebNotificationPermissionState;
+  notificationFeedback: string | null;
   onUpdateWater: (delta: number) => void;
+  onToggleHydrationReminder: () => void;
+  onChangeHydrationInterval: (minutes: HydrationIntervalMinutes) => void;
+  onSendTestWaterNotification: () => void;
   onAppendMessages: (newMessages: ChatMessage[]) => void;
   onClearChat: () => void;
   onBack: () => void;
 }
 
 const QUICK_PROMPTS = [
-  '¿Cuánta agua debo tomar hoy?',
-  'Dame un consejo para mi meta',
-  'Cuéntame un dato curioso de salud',
-  '¿A qué hora tomar mi vasito Kefit?',
+  '¿Cuánta agua necesito hoy?',
+  'Consejo para mi meta',
+  'Dato curioso de salud',
 ];
 
 function formatTimeLabel(date: Date = new Date()): string {
@@ -79,7 +95,14 @@ export const Screen20SaludCoach: React.FC<Screen20Props> = ({
   waterGlasses,
   consumedCups,
   chatHistory,
+  hydrationReminderEnabled,
+  hydrationIntervalMinutes,
+  notificationPermission,
+  notificationFeedback,
   onUpdateWater,
+  onToggleHydrationReminder,
+  onChangeHydrationInterval,
+  onSendTestWaterNotification,
   onAppendMessages,
   onClearChat,
   onBack,
@@ -186,14 +209,9 @@ export const Screen20SaludCoach: React.FC<Screen20Props> = ({
       <header className="bg-white border-b border-[#F1E8E4] px-5 pt-3.5 pb-3 flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
           <BackButton onClick={onBack} label="Volver" />
-          <div className="min-w-0">
-            <h1 className="text-[18px] font-black text-[#3B1E14] leading-tight truncate">
-              Coach de Salud
-            </h1>
-            <p className="text-[11.5px] font-semibold text-[#8E7971] truncate">
-              Hábitos, agua y nutrición simbiótica
-            </p>
-          </div>
+          <h1 className="text-[18px] font-black text-[#3B1E14] leading-tight truncate">
+            Coach de Salud
+          </h1>
         </div>
         <span className="px-2.5 py-1 rounded-full bg-[#FDF0EE] text-[#C8554F] text-[10.5px] font-extrabold whitespace-nowrap shrink-0">
           {goalMeta.title}
@@ -214,10 +232,10 @@ export const Screen20SaludCoach: React.FC<Screen20Props> = ({
               </div>
               <div className="min-w-0">
                 <p className="text-[14px] font-black text-[#3B1E14] tabular-nums">
-                  {hydration.glasses} de {hydration.targetGlasses} vasos
+                  {hydration.glasses}/{hydration.targetGlasses} vasos
                 </p>
                 <p className="text-[11.5px] text-[#7A635B] tabular-nums">
-                  {(hydration.ml / 1000).toFixed(2)} L de {waterTarget.litersLabel} hoy
+                  {(hydration.ml / 1000).toFixed(1)} de {waterTarget.litersLabel} hoy
                 </p>
               </div>
             </div>
@@ -244,7 +262,7 @@ export const Screen20SaludCoach: React.FC<Screen20Props> = ({
             </div>
           </div>
 
-          <div className="w-full h-2 rounded-full bg-[#F5ECE8] overflow-hidden mt-3 mb-2">
+          <div className="w-full h-1.5 rounded-full bg-[#F5ECE8] overflow-hidden mt-3">
             <div
               className="h-full rounded-full transition-all duration-300"
               style={{
@@ -254,9 +272,94 @@ export const Screen20SaludCoach: React.FC<Screen20Props> = ({
             />
           </div>
 
-          <p className="text-[11.5px] leading-[1.4] text-[#6E564E]">
-            {hydration.reminderMessage}
-          </p>
+          {/* Local Web Notification Reminder Strip */}
+          <div className="mt-3 pt-3 border-t border-[#F5EEEC] space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-7 h-7 rounded-xl bg-[#FEF4E1] text-[#A86408] flex items-center justify-center shrink-0">
+                  {notificationPermission === 'denied' ? (
+                    <BellOff className="w-3.5 h-3.5" />
+                  ) : (
+                    <Bell className="w-3.5 h-3.5" />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[12.5px] font-extrabold text-[#3B1E14] leading-tight">
+                    Recordatorios locales de agua
+                  </p>
+                  <p className="text-[10.5px] text-[#8E7971] truncate">
+                    {notificationPermission === 'unsupported'
+                      ? 'Este navegador no soporta notificaciones locales'
+                      : notificationPermission === 'denied'
+                        ? 'Permiso bloqueado en tu navegador'
+                        : hydrationReminderEnabled
+                          ? `Cada ${hydrationIntervalMinutes} min · según ${goalMeta.title}`
+                          : `Sugerencias según tu meta ${goalMeta.title}`}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={hydrationReminderEnabled}
+                aria-label="Activar recordatorios locales de agua"
+                onClick={onToggleHydrationReminder}
+                disabled={notificationPermission === 'unsupported'}
+                className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 cursor-pointer disabled:opacity-40 ${
+                  hydrationReminderEnabled ? 'bg-[#D96863]' : 'bg-[#E5DCD8]'
+                }`}
+              >
+                <span
+                  className={`block w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                    hydrationReminderEnabled ? 'translate-x-5' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+
+            {hydrationReminderEnabled && (
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-1.5" role="group" aria-label="Frecuencia de recordatorio">
+                  {HYDRATION_INTERVAL_OPTIONS.map((mins) => {
+                    const selected = hydrationIntervalMinutes === mins;
+                    return (
+                      <button
+                        key={mins}
+                        type="button"
+                        onClick={() => onChangeHydrationInterval(mins)}
+                        aria-pressed={selected}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold transition-colors cursor-pointer tabular-nums ${
+                          selected
+                            ? 'bg-[#D96863] text-white'
+                            : 'bg-[#FAF4F1] text-[#6E564E] hover:bg-[#F3E7E2]'
+                        }`}
+                      >
+                        {mins} min
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={onSendTestWaterNotification}
+                  className="px-2.5 py-1 rounded-full bg-[#FDF0EE] hover:bg-[#FBE2DF] text-[#C8554F] text-[11px] font-extrabold cursor-pointer transition-colors"
+                >
+                  Probar aviso
+                </button>
+              </div>
+            )}
+
+            {notificationFeedback && (
+              <p
+                role="status"
+                className="text-[11px] font-bold text-[#9A600D] bg-[#FEF4E1] rounded-xl px-3 py-1.5"
+              >
+                {notificationFeedback}
+              </p>
+            )}
+          </div>
         </section>
 
         {/* Goal Insight & Fun Fact Card */}
@@ -333,13 +436,11 @@ export const Screen20SaludCoach: React.FC<Screen20Props> = ({
               </div>
               <div className="max-w-[85%] rounded-2xl rounded-tl-sm bg-[#FAF6F4] border border-[#EFE7E4] px-3.5 py-2.5">
                 <p className="text-[12.5px] leading-[1.45] text-[#3B1E14]">
-                  ¡Hola, {firstName}! Soy tu Coach Kefit. Llevas{' '}
+                  ¡Hola, {firstName}! Llevas{' '}
                   <strong className="font-extrabold">
-                    {hydration.glasses}/{hydration.targetGlasses} vasos de agua
+                    {hydration.glasses}/{hydration.targetGlasses} vasos
                   </strong>{' '}
-                  hoy para tu meta{' '}
-                  <strong className="font-extrabold">{goalMeta.title}</strong>.
-                  Pregúntame sobre hábitos saludables, hidratación o datos curiosos.
+                  para tu meta <strong className="font-extrabold">{goalMeta.title}</strong>. ¿En qué te ayudo?
                 </p>
               </div>
             </div>

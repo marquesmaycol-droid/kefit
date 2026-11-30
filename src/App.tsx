@@ -5,14 +5,26 @@ import {OfflineIndicator} from './components/PWAInstallBanner';
 import {BottomTabBar} from './components/ScreenChrome';
 import {INITIAL_STATE, SCREEN_META} from './data/kefitData';
 import {
+  buildWaterNotificationContent,
   calculatePackPricing,
+  canAccessCheckout,
   getLocalDateKey,
   getRecommendedMix,
   parseKefitState,
+  resolvePostOnboardingScreen,
+  resolvePostOtpScreen,
+  shouldSendHydrationNotification,
   syncDailyWaterState,
   updatePackFlavorCount,
   updateWaterGlasses,
 } from './logic/kefitStore';
+import {
+  dispatchLocalWebNotification,
+  getWebNotificationPermission,
+  isWebNotificationSupported,
+  requestWebNotificationPermission,
+  WebNotificationPermissionState,
+} from './logic/webNotifications';
 import {Screen20SaludCoach} from './screens/HealthCoachScreen';
 import {
   Screen10Inicio,
@@ -46,8 +58,8 @@ import {
   ChatMessage,
   DistrictId,
   FlavorId,
+  HydrationIntervalMinutes,
   KefitAppState,
-  NotificationSettings,
   ScreenId,
 } from './types/kefit';
 
@@ -74,10 +86,15 @@ function resolveInitialState(): KefitAppState {
   );
   const hydratedSaved: KefitAppState = {
     ...saved,
+    isAuthenticated: Boolean(saved.isAuthenticated),
+    pendingCheckoutAuth: Boolean(saved.pendingCheckoutAuth),
     waterGlasses: syncedWater.waterGlasses,
     waterDate: syncedWater.waterDate,
     chatHistory: Array.isArray(saved.chatHistory) ? saved.chatHistory : [],
   };
+  if (!hydratedSaved.isAuthenticated && hydratedSaved.screen === '14') {
+    hydratedSaved.screen = '13';
+  }
 
   const params = new URLSearchParams(window.location.search);
   if (params.get('autostart') === '1') {
@@ -85,6 +102,9 @@ function resolveInitialState(): KefitAppState {
   }
   const screenParam = params.get('screen') as ScreenId | null;
   if (screenParam && SCREEN_META.some((m) => m.id === screenParam)) {
+    if (screenParam === '14' && !hydratedSaved.isAuthenticated) {
+      return {...hydratedSaved, pendingCheckoutAuth: true, screen: '01'};
+    }
     return {...hydratedSaved, screen: screenParam};
   }
   return hydratedSaved;
@@ -93,6 +113,11 @@ function resolveInitialState(): KefitAppState {
 export default function App() {
   const [state, setState] = useState<KefitAppState>(resolveInitialState);
   const [modal, setModal] = useState<ActiveModalType>(null);
+  const [notificationPermission, setNotificationPermission] =
+    useState<WebNotificationPermissionState>(() => getWebNotificationPermission());
+  const [notificationFeedback, setNotificationFeedback] = useState<string | null>(
+    null,
+  );
 
   useEffect(() => {
     try {
@@ -101,6 +126,65 @@ export default function App() {
       // Ignore storage quota / privacy mode errors
     }
   }, [state]);
+
+  // Periodic local Web Notification scheduler for goal-based water reminders
+  useEffect(() => {
+    if (!state.notifications.hydrationReminder) return;
+
+    const checkAndNotify = () => {
+      const permission = getWebNotificationPermission();
+      setNotificationPermission(permission);
+      const nowMs = Date.now();
+      const isDue = shouldSendHydrationNotification({
+        enabled: state.notifications.hydrationReminder,
+        permission,
+        waterGlasses: state.waterGlasses,
+        goal: state.goal,
+        intervalMinutes: state.notifications.hydrationIntervalMinutes,
+        lastNotifiedAt: state.notifications.lastHydrationNotifiedAt,
+        nowMs,
+      });
+
+      if (!isDue) return;
+
+      const content = buildWaterNotificationContent({
+        name: state.name,
+        goal: state.goal,
+        waterGlasses: state.waterGlasses,
+      });
+
+      void dispatchLocalWebNotification({
+        ...content,
+        onClick: () => {
+          setState((prev) => ({
+            ...prev,
+            previousScreen: prev.screen,
+            screen: '20',
+          }));
+        },
+      }).then((res) => {
+        if (res.sent) {
+          setState((prev) => ({
+            ...prev,
+            notifications: {
+              ...prev.notifications,
+              lastHydrationNotifiedAt: nowMs,
+            },
+          }));
+        }
+      });
+    };
+
+    const timer = window.setInterval(checkAndNotify, 30_000);
+    return () => window.clearInterval(timer);
+  }, [
+    state.goal,
+    state.name,
+    state.notifications.hydrationIntervalMinutes,
+    state.notifications.hydrationReminder,
+    state.notifications.lastHydrationNotifiedAt,
+    state.waterGlasses,
+  ]);
 
   const pricing = useMemo(
     () => calculatePackPricing(state.packMix),
@@ -112,6 +196,19 @@ export default function App() {
       ...prev,
       previousScreen: prev.screen,
       screen: nextScreen,
+    }));
+  };
+
+  const startAuthFlow = (options?: {
+    pendingCheckout?: boolean;
+    mode?: 'signup' | 'login';
+  }) => {
+    setState((prev) => ({
+      ...prev,
+      pendingCheckoutAuth: Boolean(options?.pendingCheckout),
+      authMode: options?.mode ?? prev.authMode,
+      previousScreen: prev.screen,
+      screen: options?.mode ? '02' : '01',
     }));
   };
 
@@ -199,7 +296,9 @@ export default function App() {
     }));
   };
 
-  const handleToggleNotification = (key: keyof NotificationSettings) => {
+  const handleToggleNotification = (
+    key: 'mondayReminder' | 'freshnessAlert' | 'whatsappPromos',
+  ) => {
     setState((prev) => ({
       ...prev,
       notifications: {
@@ -209,11 +308,136 @@ export default function App() {
     }));
   };
 
+  const handleToggleHydrationReminder = async () => {
+    setNotificationFeedback(null);
+    if (state.notifications.hydrationReminder) {
+      setState((prev) => ({
+        ...prev,
+        notifications: {
+          ...prev.notifications,
+          hydrationReminder: false,
+        },
+      }));
+      setNotificationFeedback('Recordatorios de agua desactivados.');
+      return;
+    }
+
+    if (!isWebNotificationSupported()) {
+      setNotificationPermission('unsupported');
+      setNotificationFeedback(
+        'Este navegador no soporta notificaciones locales (Web Notification API).',
+      );
+      return;
+    }
+
+    const permission = await requestWebNotificationPermission();
+    setNotificationPermission(permission);
+
+    if (permission !== 'granted') {
+      setState((prev) => ({
+        ...prev,
+        notifications: {
+          ...prev.notifications,
+          hydrationReminder: false,
+        },
+      }));
+      setNotificationFeedback(
+        'Activa los permisos de notificación en tu navegador para recibir recordatorios de agua.',
+      );
+      return;
+    }
+
+    const nowMs = Date.now();
+    const content = buildWaterNotificationContent({
+      name: state.name,
+      goal: state.goal,
+      waterGlasses: state.waterGlasses,
+    });
+    const dispatched = await dispatchLocalWebNotification({
+      ...content,
+      onClick: () => navigate('20'),
+    });
+
+    setState((prev) => ({
+      ...prev,
+      notifications: {
+        ...prev.notifications,
+        hydrationReminder: true,
+        ...(dispatched.sent ? {lastHydrationNotifiedAt: nowMs} : {}),
+      },
+    }));
+
+    setNotificationFeedback(
+      dispatched.sent
+        ? `Activado cada ${state.notifications.hydrationIntervalMinutes} min · primer aviso enviado.`
+        : `Recordatorios activados cada ${state.notifications.hydrationIntervalMinutes} min.`,
+    );
+  };
+
+  const handleChangeHydrationInterval = (minutes: HydrationIntervalMinutes) => {
+    setState((prev) => ({
+      ...prev,
+      notifications: {
+        ...prev.notifications,
+        hydrationIntervalMinutes: minutes,
+      },
+    }));
+    setNotificationFeedback(`Frecuencia actualizada: cada ${minutes} min.`);
+  };
+
+  const handleSendTestWaterNotification = async () => {
+    setNotificationFeedback(null);
+    if (!isWebNotificationSupported()) {
+      setNotificationPermission('unsupported');
+      setNotificationFeedback(
+        'Este navegador no soporta notificaciones locales (Web Notification API).',
+      );
+      return;
+    }
+
+    const permission = await requestWebNotificationPermission();
+    setNotificationPermission(permission);
+
+    if (permission !== 'granted') {
+      setNotificationFeedback(
+        'Permiso denegado: habilita las notificaciones del sitio para probar el aviso.',
+      );
+      return;
+    }
+
+    const content = buildWaterNotificationContent({
+      name: state.name,
+      goal: state.goal,
+      waterGlasses: state.waterGlasses,
+    });
+
+    const result = await dispatchLocalWebNotification({
+      ...content,
+      onClick: () => navigate('20'),
+    });
+
+    if (result.sent) {
+      setState((prev) => ({
+        ...prev,
+        notifications: {
+          ...prev.notifications,
+          lastHydrationNotifiedAt: Date.now(),
+        },
+      }));
+      setNotificationFeedback(`Aviso enviado: "${content.title}"`);
+    } else {
+      setNotificationFeedback(
+        'No se pudo mostrar la notificación en este contexto del navegador.',
+      );
+    }
+  };
+
   const handleConfirmPayment = () => {
     setModal(null);
     setState((prev) => ({
       ...prev,
       lastOrderConfirmed: true,
+      consumedCups: prev.consumedCups,
       packsReceived: prev.lastOrderConfirmed
         ? prev.packsReceived
         : prev.packsReceived + 1,
@@ -229,7 +453,13 @@ export default function App() {
     } catch {
       // Ignore
     }
-    setState({...INITIAL_STATE, hasOnboarded: false, screen: '01'});
+    setState({
+      ...INITIAL_STATE,
+      isAuthenticated: false,
+      pendingCheckoutAuth: false,
+      lastOrderConfirmed: false,
+      screen: '10',
+    });
   };
 
   const defaultAddress =
@@ -240,6 +470,9 @@ export default function App() {
       case '01':
         return (
           <Screen01Bienvenida
+            pendingCheckoutAuth={state.pendingCheckoutAuth}
+            packCups={pricing.totalCups}
+            packTotalSol={pricing.finalTotal}
             onStartSignup={() =>
               setState((prev) => ({
                 ...prev,
@@ -256,6 +489,16 @@ export default function App() {
                 screen: '02',
               }))
             }
+            onBrowseAsGuest={() =>
+              setState((prev) => ({
+                ...prev,
+                pendingCheckoutAuth: false,
+                screen:
+                  prev.previousScreen && TAB_BAR_SCREENS.has(prev.previousScreen)
+                    ? prev.previousScreen
+                    : '10',
+              }))
+            }
             onOpenTerms={() => setModal('terms')}
           />
         );
@@ -264,8 +507,12 @@ export default function App() {
         return (
           <Screen02CrearCuenta
             authMode={state.authMode}
+            pendingCheckoutAuth={state.pendingCheckoutAuth}
             phone={state.phone}
             acceptedTerms={state.acceptedTerms}
+            onChangeAuthMode={(authMode) =>
+              setState((prev) => ({...prev, authMode}))
+            }
             onChangePhone={(phone) => setState((prev) => ({...prev, phone}))}
             onToggleTerms={() =>
               setState((prev) => ({...prev, acceptedTerms: !prev.acceptedTerms}))
@@ -283,16 +530,27 @@ export default function App() {
             onChangeOtp={(otp) => setState((prev) => ({...prev, otp}))}
             onBack={() => navigate('02')}
             onVerify={() => {
-              if (state.authMode === 'login') {
-                setState((prev) => ({
+              setState((prev) => {
+                const nextScreen = resolvePostOtpScreen({
+                  authMode: prev.authMode,
+                  pendingCheckoutAuth: prev.pendingCheckoutAuth,
+                });
+                if (prev.authMode === 'login') {
+                  return {
+                    ...prev,
+                    isAuthenticated: true,
+                    hasOnboarded: true,
+                    pendingCheckoutAuth: false,
+                    previousScreen: '03',
+                    screen: nextScreen,
+                  };
+                }
+                return {
                   ...prev,
-                  hasOnboarded: true,
                   previousScreen: '03',
-                  screen: '10',
-                }));
-              } else {
-                navigate('04');
-              }
+                  screen: nextScreen,
+                };
+              });
             }}
             onOpenWhatsapp={() => setModal('whatsapp')}
           />
@@ -340,7 +598,9 @@ export default function App() {
               setState((prev) => ({
                 ...prev,
                 favoriteFlavor,
-                packMix: getRecommendedMix(favoriteFlavor),
+                packMix: prev.pendingCheckoutAuth
+                  ? prev.packMix
+                  : getRecommendedMix(favoriteFlavor),
               }))
             }
             onBack={() => navigate('06')}
@@ -367,15 +627,24 @@ export default function App() {
             goal={state.goal}
             gym={state.gym}
             favoriteFlavor={state.favoriteFlavor}
+            packMix={state.packMix}
+            pendingCheckoutAuth={state.pendingCheckoutAuth}
             district={defaultAddress.district}
             onFinishOnboarding={() =>
-              setState((prev) => ({
-                ...prev,
-                hasOnboarded: true,
-                showWelcomeToast: true,
-                previousScreen: '09',
-                screen: '10',
-              }))
+              setState((prev) => {
+                const nextScreen = resolvePostOnboardingScreen(
+                  prev.pendingCheckoutAuth,
+                );
+                return {
+                  ...prev,
+                  isAuthenticated: true,
+                  hasOnboarded: true,
+                  pendingCheckoutAuth: false,
+                  showWelcomeToast: !prev.pendingCheckoutAuth,
+                  previousScreen: '09',
+                  screen: nextScreen,
+                };
+              })
             }
           />
         );
@@ -383,18 +652,23 @@ export default function App() {
       case '10':
         return (
           <Screen10Inicio
+            isAuthenticated={state.isAuthenticated}
             name={state.name}
             avatarColor={state.avatarColor}
             goal={state.goal}
             waterGlasses={state.waterGlasses}
+            packMix={state.packMix}
             consumedCups={state.consumedCups}
+            lastOrderConfirmed={state.lastOrderConfirmed}
             showWelcomeToast={state.showWelcomeToast}
             onDismissWelcomeToast={() =>
               setState((prev) => ({...prev, showWelcomeToast: false}))
             }
+            onSelectGoal={(goal) => setState((prev) => ({...prev, goal}))}
             onToggleCup={handleToggleCup}
             onUpdateWater={handleUpdateWater}
             onSelectProduct={handleSelectProduct}
+            onStartAuth={() => startAuthFlow({pendingCheckout: false})}
             onNavigate={navigate}
           />
         );
@@ -429,13 +703,37 @@ export default function App() {
       case '13':
         return (
           <Screen13PackSemanal
+            isAuthenticated={state.isAuthenticated}
             packMix={state.packMix}
             onUpdateMix={handleUpdateMix}
-            onGoCheckout={() => navigate('14')}
+            onGoCheckout={() => {
+              if (canAccessCheckout(state.isAuthenticated)) {
+                navigate('14');
+              } else {
+                startAuthFlow({pendingCheckout: true});
+              }
+            }}
           />
         );
 
       case '14':
+        if (!canAccessCheckout(state.isAuthenticated)) {
+          return (
+            <Screen01Bienvenida
+              pendingCheckoutAuth={true}
+              packCups={pricing.totalCups}
+              packTotalSol={pricing.finalTotal}
+              onStartSignup={() =>
+                startAuthFlow({pendingCheckout: true, mode: 'signup'})
+              }
+              onStartLogin={() =>
+                startAuthFlow({pendingCheckout: true, mode: 'login'})
+              }
+              onBrowseAsGuest={() => navigate('13')}
+              onOpenTerms={() => setModal('terms')}
+            />
+          );
+        }
         return (
           <Screen14Checkout
             packMix={state.packMix}
@@ -457,8 +755,10 @@ export default function App() {
       case '15':
         return (
           <Screen15Pedido
+            isAuthenticated={state.isAuthenticated}
             packMix={state.packMix}
             lastOrderConfirmed={state.lastOrderConfirmed}
+            onGoPack={() => navigate('13')}
             onBackToStore={() => navigate('10')}
             onOpenWhatsapp={() => setModal('whatsapp')}
           />
@@ -467,17 +767,16 @@ export default function App() {
       case '16':
         return (
           <Screen16Perfil
+            isAuthenticated={state.isAuthenticated}
             name={state.name}
             phone={state.phone}
             avatarColor={state.avatarColor}
             goal={state.goal}
-            gym={state.gym}
-            favoriteFlavor={state.favoriteFlavor}
             packMix={state.packMix}
-            consumedCups={state.consumedCups}
             paymentMethod={state.paymentMethod}
-            addresses={state.addresses}
-            packsReceived={state.packsReceived}
+            lastOrderConfirmed={state.lastOrderConfirmed}
+            onSelectGoal={(goal) => setState((prev) => ({...prev, goal}))}
+            onStartAuth={() => startAuthFlow({pendingCheckout: false})}
             onNavigate={navigate}
           />
         );
@@ -516,15 +815,23 @@ export default function App() {
       case '19':
         return (
           <Screen19AjustesPago
+            isAuthenticated={state.isAuthenticated}
+            goal={state.goal}
             notifications={state.notifications}
             paymentMethod={state.paymentMethod}
+            notificationPermission={notificationPermission}
+            notificationFeedback={notificationFeedback}
             onToggleNotification={handleToggleNotification}
+            onToggleHydrationReminder={() => void handleToggleHydrationReminder()}
+            onChangeHydrationInterval={handleChangeHydrationInterval}
+            onSendTestWaterNotification={() => void handleSendTestWaterNotification()}
             onSelectPayment={(paymentMethod) =>
               setState((prev) => ({...prev, paymentMethod}))
             }
             onBack={() => navigate('16')}
             onOpenWhatsapp={() => setModal('whatsapp')}
             onOpenTerms={() => setModal('terms')}
+            onStartAuth={() => startAuthFlow({pendingCheckout: false})}
             onLogout={handleLogout}
           />
         );
@@ -539,7 +846,14 @@ export default function App() {
             waterGlasses={state.waterGlasses}
             consumedCups={state.consumedCups}
             chatHistory={state.chatHistory}
+            hydrationReminderEnabled={state.notifications.hydrationReminder}
+            hydrationIntervalMinutes={state.notifications.hydrationIntervalMinutes}
+            notificationPermission={notificationPermission}
+            notificationFeedback={notificationFeedback}
             onUpdateWater={handleUpdateWater}
+            onToggleHydrationReminder={() => void handleToggleHydrationReminder()}
+            onChangeHydrationInterval={handleChangeHydrationInterval}
+            onSendTestWaterNotification={() => void handleSendTestWaterNotification()}
             onAppendMessages={handleAppendChatMessages}
             onClearChat={handleClearChat}
             onBack={() =>
